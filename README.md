@@ -198,10 +198,11 @@ InkMD/
 ---
 
 <div align="center">
-
-**© 2026 Crystal Studio Labs**  
-Made with ❤️ and ☕ by [Shuvranshu Sahoo](https://github.com/shuvranshu)
-
-[MIT License](LICENSE) • [Contributing](CONTRIBUTING.md) • [Security Policy](SECURITY.md) • [Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases)
-
+  <p><strong>© 2026 <a href="https://github.com/Crystal-Studio-Labs">Crystal Studio Labs</a></strong></p>
+  <p>
+    <a href="LICENSE">MIT License</a> •
+    <a href="CONTRIBUTING.md">Contributing</a> •
+    <a href="SECURITY.md">Security Policy</a> •
+    <a href="https://github.com/Crystal-Studio-Labs/InkMD/releases">Releases</a>
+  </p>
 </div>

@@ -127,7 +127,7 @@ We would like to thank the following individuals for responsibly disclosing vuln
 
 <div align="center">
 
-**© 2026 Crystal Studio Development**
+**© 2026 Crystal Studio Labs**
 
 Made with ❤️ by [Shuvranshu Sahoo](https://github.com/shuvranshu)
 
