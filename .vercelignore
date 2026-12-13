@@ -1,0 +1,6 @@
+apps/flutter
+assets
+docs
+.git
+apps/web/node_modules
+apps/web/dist
