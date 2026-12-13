@@ -27,7 +27,9 @@ Powered by **React 19**, **CodeMirror 6**, **Flutter**, and **two-way Google Dri
 
 <!-- Project & Community Stats -->
 [![Live Demo](https://img.shields.io/badge/Live%20App-ink--md--wheat.vercel.app-f97316?style=for-the-badge&logo=vercel&logoColor=white)](https://ink-md-wheat.vercel.app)
+[![CI](https://img.shields.io/github/actions/workflow/status/Crystal-Studio-Labs/InkMD/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/Crystal-Studio-Labs/InkMD/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Crystal-Studio-Labs/InkMD?style=for-the-badge&color=success&logo=github)](https://github.com/Crystal-Studio-Labs/InkMD/releases/tag/v1.0.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=for-the-badge)](LICENSE)
 [![GitHub Stars](https://img.shields.io/github/stars/Crystal-Studio-Labs/InkMD?style=for-the-badge&color=FFD700&logo=star)](https://github.com/Crystal-Studio-Labs/InkMD/stargazers)
 [![GitHub Forks](https://img.shields.io/github/forks/Crystal-Studio-Labs/InkMD?style=for-the-badge&color=E91E63&logo=git)](https://github.com/Crystal-Studio-Labs/InkMD/network/members)
 [![GitHub Issues](https://img.shields.io/github/issues/Crystal-Studio-Labs/InkMD?style=for-the-badge&logo=issue&color=red)](https://github.com/Crystal-Studio-Labs/InkMD/issues)
@@ -46,17 +48,17 @@ Powered by **React 19**, **CodeMirror 6**, **Flutter**, and **two-way Google Dri
 
 > [!TIP]
 > **Local-First & Zero Backend:**  
-> Your notes live locally in **IndexedDB** (Web) or on your **local filesystem** (Desktop & Mobile). Cloud sync connects directly to your personal **Google Drive (`InkMD/` folder)**—no third-party database required.
+> Your notes live locally in **IndexedDB** (Web) or on your **local filesystem** (Desktop & Mobile). Cloud sync connects directly to your personal **Google Drive (`InkMD/` folder)**—no proprietary database required.
 
 ---
 
 ## ✨ Features
 
-- **CodeMirror 6 Engine** — Virtualized editing for large documents, code folding, inline find/replace (`Ctrl+F`), bracket closing, and smart Markdown shortcuts (`Ctrl+B`, `Ctrl+I`, `Tab`).
-- **Full Modern Markdown** — CommonMark + GitHub-Flavored Markdown (tables, footnotes, emoji shortcodes, interactive task checkboxes that update source lines), **KaTeX** math (`$...$` / `$$...$$`), **lazy-loaded Mermaid** diagrams with SVG copy/download, **Obsidian-style callouts** (`[!NOTE]`, `[!TIP]`, `[!WARNING]`), and **YAML frontmatter** cards.
-- **Productivity Suite** — Synchronized Editor ↔ Preview scrolling, clickable **Outline** heading tree, keyboard-navigable **Command Palette (`Ctrl+K`)**, **Zen Mode**, and live word/character/reading-time stats.
-- **Multi-Note Vault & Exports** — IndexedDB multi-document drawer, drag-and-drop `.md` import, File System Access API open/save, `.md` / standalone `.html` / Print-to-PDF exports, and offline **PWA** support.
-- **Two-Way Google Drive Sync** — Conflict-safe synchronization (`drive.file` scope) that preserves both copies (`<title> (conflict ...).md`) if edited offline on multiple devices.
+- **CodeMirror 6 + Slash Menu** — Virtualized editing, code folding, inline find/replace (`Ctrl+F`), smart Markdown shortcuts (`Ctrl+B`, `Ctrl+I`, `Tab`), and **`/` slash commands** (`/table`, `/mermaid`, `/math`, `/note`, `/tip`, `/warning`, `/task`).
+- **Full Modern Markdown** — CommonMark + GitHub-Flavored Markdown (tables, footnotes, emoji shortcodes, interactive preview task checkboxes), **KaTeX** math (`$...$` / `$$...$$`), **lazy-loaded Mermaid** diagrams with SVG export, **Obsidian-style callouts**, and **YAML frontmatter** cards.
+- **Multi-Tab Workspace & Themes** — Open multiple notes simultaneously in tabs, switch between **Split / Editor / Preview / Zen** view modes, and toggle **Modern Retro Dark** & **Clean Light** themes.
+- **Vault, Exports & Offline PWA** — IndexedDB multi-document vault, clickable **Outline** heading tree, keyboard-navigable **Command Palette (`Ctrl+K`)**, drag-and-drop `.md`, File System Access API, `.md` / `.html` / Print-to-PDF exports, and Service Worker caching.
+- **Two-Way Google Drive Sync** — Conflict-safe synchronization (`drive.file` scope) that preserves both versions (`<title> (conflict ...).md`) if edited offline on multiple devices.
 
 ---
 
@@ -64,9 +66,9 @@ Powered by **React 19**, **CodeMirror 6**, **Flutter**, and **two-way Google Dri
 
 | Platform | Client | Storage | Google Drive Auth |
 | :--- | :--- | :--- | :--- |
-| **Web / PWA** | React 19 + Vite 6 + CodeMirror 6 | IndexedDB + File System Access API | Google Identity Services (GIS) |
-| **Desktop** *(Linux, Windows, macOS)* | Flutter (`flutter_app/`) | Local `.md` Files + SharedPreferences | OAuth 2.0 PKCE Loopback |
-| **Mobile** *(Android, iOS)* | Flutter (`flutter_app/`) | Local `.md` Files + SharedPreferences | `google_sign_in` |
+| **Web / PWA** | `apps/web` (React 19 + Vite 6 + CM6) | IndexedDB + File System Access API | Google Identity Services (GIS) |
+| **Desktop** *(Linux, Windows, macOS)* | `apps/flutter` (Flutter 3) | Local `.md` Files + SharedPreferences | OAuth 2.0 PKCE Loopback |
+| **Mobile** *(Android, iOS)* | `apps/flutter` (Flutter 3) | Local `.md` Files + SharedPreferences | `google_sign_in` |
 
 ---
 
@@ -76,9 +78,9 @@ Powered by **React 19**, **CodeMirror 6**, **Flutter**, and **two-way Google Dri
 
 ```mermaid
 flowchart TD
-    subgraph Clients["InkMD Clients"]
-        W["Web App (React 19 + CodeMirror 6)"]
-        F["Flutter App (Desktop & Mobile)"]
+    subgraph Clients["InkMD Monorepo Clients"]
+        W["apps/web (React 19 + CodeMirror 6)"]
+        F["apps/flutter (Desktop & Mobile)"]
     end
 
     subgraph Local["Local-First Vault"]
@@ -102,24 +104,23 @@ flowchart TD
 
 ## 🚀 Quick Start
 
-### Web App
+### Web App (`apps/web`)
 ```bash
 git clone https://github.com/Crystal-Studio-Labs/InkMD.git
 cd InkMD
-npm install
-npm run dev       # http://localhost:3000
+npm run install:web
+npm run dev          # http://localhost:3000
 ```
 
 ```bash
-npm test          # Run Vitest unit tests
-npm run typecheck # Run tsc --noEmit
-npm run build     # Build production bundle
+npm test             # Run Vitest unit tests
+npm run typecheck    # Run tsc --noEmit
+npm run build        # Build production bundle in apps/web/dist
 ```
 
-### Flutter App (`flutter_app/`)
+### Flutter App (`apps/flutter`)
 ```bash
-cd flutter_app
-flutter create --platforms=linux,android,ios,windows,macos,web .
+cd apps/flutter
 flutter pub get
 flutter test
 flutter run -d linux
@@ -130,16 +131,16 @@ flutter run -d linux
 ## ☁️ Google Drive Sync
 
 1. Enable **Google Drive API** in Google Cloud Console and add the `https://www.googleapis.com/auth/drive.file` scope.
-2. Add `VITE_GOOGLE_CLIENT_ID=...` in `.env` for Web, or pass `--dart-define=GOOGLE_CLIENT_ID=...` for Flutter Desktop.
-3. Full step-by-step instructions: [docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md).
+2. Add `VITE_GOOGLE_CLIENT_ID=...` in `apps/web/.env`, or pass `--dart-define=GOOGLE_CLIENT_ID=...` to Flutter Desktop.
+3. Full setup guide: [docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md).
 
 ---
 
 ## 🖼️ Preview Gallery
 
 <div align="center">
-  <img src="asset/InkMD - Desktop View.png" alt="InkMD Desktop View" width="100%" style="border-radius: 12px; margin-bottom: 16px;" />
-  <img src="asset/InkMD - Mobile View.jpg" alt="InkMD Mobile View" width="320" style="border-radius: 16px;" />
+  <img src="assets/InkMD - Desktop View.png" alt="InkMD Desktop View" width="100%" style="border-radius: 12px; margin-bottom: 16px;" />
+  <img src="assets/InkMD - Mobile View.jpg" alt="InkMD Mobile View" width="320" style="border-radius: 16px;" />
 </div>
 
 ---
@@ -148,23 +149,24 @@ flutter run -d linux
 
 ```text
 InkMD/
-├── App.tsx                     # Main split-pane editor, toolbar, & preview
-├── components/
-│   ├── CodeMirrorEditor.tsx    # Custom Retro CodeMirror 6 editor
-│   ├── MermaidBlock.tsx        # Lazy-loaded Mermaid renderer + SVG export
-│   ├── CalloutBlock.tsx        # Obsidian-style callouts
-│   ├── CodeBlock.tsx           # Syntax-highlighted code block + copy
-│   ├── FilesSidebar.tsx        # IndexedDB vault drawer
-│   ├── OutlineSidebar.tsx      # Clickable heading tree
-│   └── CommandPalette.tsx      # Ctrl+K command palette
-├── lib/
-│   ├── localStore.ts           # IndexedDB persistence & FNV-1a hashing
-│   ├── markdownExtensions.ts   # Frontmatter, callouts, task toggle, outline
-│   ├── googleDriveSync.ts      # Two-way conflict-safe Drive sync
-│   └── exportUtils.ts          # HTML & clipboard export
-├── flutter_app/                # Cross-platform Flutter Desktop & Mobile app
-├── tests/                      # Vitest unit tests
-└── docs/GOOGLE_DRIVE_SETUP.md  # OAuth setup guide
+├── .github/workflows/          # CI & Release automation (Web, Linux, Android APK)
+├── apps/
+│   ├── web/                    # React 19 + Vite 6 + CodeMirror 6 PWA
+│   │   ├── src/app/            # App orchestrator
+│   │   ├── src/core/           # Theme & platform utilities
+│   │   ├── src/features/       # editor/, preview/, vault/, sync/, export/
+│   │   └── tests/              # Vitest unit tests
+│   └── flutter/                # Cross-platform Flutter client
+│       ├── lib/core/           # Retro Dark & Clean Light themes
+│       ├── lib/features/       # editor/, preview/, vault/, sync/
+│       └── test/               # Flutter unit & widget tests
+├── assets/                     # Preview screenshots
+├── docs/                       # Google Drive setup guide
+├── CONTRIBUTING.md
+├── LICENSE                     # MIT License
+├── SECURITY.md
+├── package.json                # Monorepo convenience scripts
+└── vercel.json                 # Vercel monorepo build config
 ```
 
 ---
@@ -180,6 +182,6 @@ InkMD/
 **© 2026 Crystal Studio Development**  
 Made with ❤️ and ☕ by [Shuvranshu Sahoo](https://github.com/shuvranshu)
 
-[Security Policy](SECURITY.md) • [Google Drive Setup](docs/GOOGLE_DRIVE_SETUP.md) • [Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases)
+[MIT License](LICENSE) • [Contributing](CONTRIBUTING.md) • [Security Policy](SECURITY.md) • [Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases)
 
 </div>

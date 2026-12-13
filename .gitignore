@@ -1,24 +1,26 @@
-# Logs
+# Logs & OS
 logs
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+.DS_Store
 
-node_modules
-dist
-dist-ssr
-*.local
+# Web (apps/web)
+apps/web/node_modules/
+apps/web/dist/
+apps/web/.env
+apps/web/.env.local
+.env
+.env.local
+.vercel/
 
-# Editor directories and files
+# Editors
 .vscode/*
 !.vscode/extensions.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+.idea/
+
+# Flutter (apps/flutter)
+apps/flutter/.dart_tool/
+apps/flutter/.packages
+apps/flutter/build/
+apps/flutter/**/*.g.dart
+apps/flutter/.flutter-plugins-dependencies
+**/.kotlin/
