@@ -29,7 +29,7 @@ Powered by **React 19**, **CodeMirror 6**, **Flutter**, and **two-way Google Dri
 [![Live Demo](https://img.shields.io/badge/Live%20App-ink--md.vercel.app-f97316?style=for-the-badge&logo=vercel&logoColor=white)](https://ink-md.vercel.app)
 [![CI](https://img.shields.io/github/actions/workflow/status/Crystal-Studio-Labs/InkMD/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/Crystal-Studio-Labs/InkMD/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Crystal-Studio-Labs/InkMD?style=for-the-badge&color=success&logo=github)](https://github.com/Crystal-Studio-Labs/InkMD/releases/tag/v1.0.0)
-[![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=for-the-badge)](LICENSE)
+[![License: NonCommercial](https://img.shields.io/badge/License-NonCommercial--1.0.0-f97316?style=for-the-badge)](LICENSE)
 [![GitHub Stars](https://img.shields.io/github/stars/Crystal-Studio-Labs/InkMD?style=for-the-badge&color=FFD700&logo=star)](https://github.com/Crystal-Studio-Labs/InkMD/stargazers)
 [![GitHub Forks](https://img.shields.io/github/forks/Crystal-Studio-Labs/InkMD?style=for-the-badge&color=E91E63&logo=git)](https://github.com/Crystal-Studio-Labs/InkMD/network/members)
 [![GitHub Issues](https://img.shields.io/github/issues/Crystal-Studio-Labs/InkMD?style=for-the-badge&logo=issue&color=red)](https://github.com/Crystal-Studio-Labs/InkMD/issues)
@@ -177,7 +177,7 @@ InkMD/
 ├── assets/                     # Preview screenshots
 ├── docs/                       # Google Drive setup guide
 ├── CONTRIBUTING.md
-├── LICENSE                     # MIT License
+├── LICENSE                     # PolyForm Noncommercial License 1.0.0
 ├── SECURITY.md
 ├── package.json                # Monorepo convenience scripts
 └── vercel.json                 # Vercel monorepo build config
@@ -200,7 +200,7 @@ InkMD/
 <div align="center">
   <p><strong>© 2026 <a href="https://github.com/Crystal-Studio-Labs">Crystal Studio Labs</a></strong></p>
   <p>
-    <a href="LICENSE">MIT License</a> •
+    <a href="LICENSE">NonCommercial License</a> •
     <a href="CONTRIBUTING.md">Contributing</a> •
     <a href="SECURITY.md">Security Policy</a> •
     <a href="https://github.com/Crystal-Studio-Labs/InkMD/releases">Releases</a>

@@ -1,11 +1,11 @@
 # InkMD
 
-> Local-first, open-source Modern Retro Markdown Editor for Web, Desktop, and Mobile by Crystal Studio Labs.
+> Local-first, non-commercial Modern Retro Markdown Editor for Web, Desktop, and Mobile by Crystal Studio Labs.
 
 ## Overview
 - Live Web App: https://ink-md.vercel.app/
 - Source Repository: https://github.com/Crystal-Studio-Labs/InkMD
-- License: MIT
+- License: PolyForm Noncommercial 1.0.0 (No Commercial Use / No Monetization)
 - Organization: Crystal Studio Labs (https://github.com/Crystal-Studio-Labs)
 
 ## Core Capabilities
