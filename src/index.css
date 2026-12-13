@@ -1,0 +1,289 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+@import "highlight.js/styles/atom-one-dark.css";
+
+:root {
+  --bg-body: #121212;
+  --bg-panel: #1a1a1a;
+  --bg-hover: #262626;
+  --border-color: #333333;
+  --text-primary: #e5e5e5;
+  --text-secondary: #a3a3a3;
+  --accent: #f97316;
+  --accent-hover: #ea580c;
+  --selection: rgba(249, 115, 22, 0.25);
+}
+
+html,
+body {
+  background-color: var(--bg-body);
+  color: var(--text-primary);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background-color: var(--bg-body);
+  border-left: 1px solid var(--border-color);
+}
+::-webkit-scrollbar-thumb {
+  background-color: #404040;
+  border: 2px solid var(--bg-body);
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #525252;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Markdown Preview Styling - InkMD "Clean Paper" Retro Look */
+.markdown-preview {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.7;
+  color: #d4d4d4;
+  word-wrap: break-word;
+}
+
+.markdown-preview h1,
+.markdown-preview h2,
+.markdown-preview h3,
+.markdown-preview h4,
+.markdown-preview h5,
+.markdown-preview h6 {
+  color: #ffffff;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin-top: 1.5em;
+  margin-bottom: 0.75em;
+  line-height: 1.3;
+  scroll-margin-top: 1.5rem;
+}
+
+.markdown-preview > *:first-child {
+  margin-top: 0;
+}
+
+.markdown-preview h1 {
+  font-size: 2.15em;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 0.3em;
+}
+.markdown-preview h2 {
+  font-size: 1.65em;
+  border-bottom: 1px solid #262626;
+  padding-bottom: 0.2em;
+}
+.markdown-preview h3 {
+  font-size: 1.35em;
+}
+.markdown-preview h4 {
+  font-size: 1.15em;
+}
+
+.markdown-preview p {
+  margin-bottom: 1.15em;
+}
+
+.markdown-preview ul,
+.markdown-preview ol {
+  margin-bottom: 1.15em;
+  padding-left: 1.6em;
+}
+.markdown-preview ul {
+  list-style-type: disc;
+}
+.markdown-preview ol {
+  list-style-type: decimal;
+}
+.markdown-preview li {
+  margin-bottom: 0.3em;
+}
+.markdown-preview li.task-list-item {
+  list-style-type: none;
+  margin-left: -1.4em;
+}
+
+/* Retro Blockquote */
+.markdown-preview blockquote {
+  border-left: 3px solid var(--accent);
+  background: rgba(249, 115, 22, 0.06);
+  padding: 0.65em 1em;
+  margin: 1.25em 0;
+  font-style: italic;
+  color: #d4d4d4;
+  border-radius: 0 6px 6px 0;
+}
+.markdown-preview blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* Inline Code & Code Blocks */
+.markdown-preview code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  background-color: #262626;
+  padding: 0.18em 0.42em;
+  border-radius: 4px;
+  font-size: 0.875em;
+  color: #fb923c;
+}
+
+.markdown-preview pre {
+  background-color: #0f0f0f;
+  border: 1px solid var(--border-color);
+  padding: 1em;
+  border-radius: 6px;
+  overflow-x: auto;
+  margin: 0;
+}
+
+.markdown-preview pre code,
+.markdown-preview pre code.hljs {
+  background-color: transparent;
+  padding: 0;
+  color: #e5e5e5;
+  font-size: 0.875em;
+  display: block;
+}
+
+/* Links & Images */
+.markdown-preview a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.2s;
+}
+.markdown-preview a:hover {
+  border-bottom-color: var(--accent);
+}
+
+.markdown-preview img {
+  max-width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  margin: 1em 0;
+}
+
+.markdown-preview hr {
+  border: 0;
+  height: 1px;
+  background: var(--border-color);
+  margin: 2em 0;
+}
+
+/* Tables */
+.markdown-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.25em 0;
+  font-size: 0.925em;
+}
+.markdown-preview th {
+  background-color: #262626;
+  text-align: left;
+  font-weight: 600;
+  color: #fff;
+}
+.markdown-preview th,
+.markdown-preview td {
+  border: 1px solid var(--border-color);
+  padding: 0.65em 0.85em;
+}
+.markdown-preview tr:nth-child(even) {
+  background-color: #161616;
+}
+
+/* Task Checkboxes */
+.markdown-preview input[type="checkbox"] {
+  appearance: none;
+  width: 1.1em;
+  height: 1.1em;
+  border: 2px solid #525252;
+  border-radius: 3px;
+  vertical-align: middle;
+  margin-right: 0.55em;
+  position: relative;
+  cursor: pointer;
+  background: #121212;
+}
+.markdown-preview input[type="checkbox"]:checked {
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+.markdown-preview input[type="checkbox"]:checked::after {
+  content: '✓';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 0.78em;
+  color: white;
+  font-weight: bold;
+}
+
+/* KaTeX Overflow Handling */
+.markdown-preview .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.5rem 0;
+}
+
+/* Print / PDF Export Clean Paper Theme */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-preview {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    padding: 0 !important;
+    width: 100% !important;
+  }
+  .markdown-preview {
+    color: #1f2937 !important;
+  }
+  .markdown-preview h1,
+  .markdown-preview h2,
+  .markdown-preview h3,
+  .markdown-preview h4,
+  .markdown-preview th {
+    color: #000000 !important;
+    border-color: #d1d5db !important;
+  }
+  .markdown-preview th {
+    background-color: #f3f4f6 !important;
+  }
+  .markdown-preview td,
+  .markdown-preview pre {
+    border-color: #d1d5db !important;
+  }
+  .markdown-preview pre {
+    background-color: #f9fafb !important;
+  }
+  .markdown-preview code {
+    background-color: #f3f4f6 !important;
+    color: #b45309 !important;
+  }
+  .markdown-preview pre code {
+    color: #111827 !important;
+  }
+}
