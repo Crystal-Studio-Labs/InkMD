@@ -37,6 +37,13 @@ Powered by **React 19**, **CodeMirror 6**, **Flutter**, and **two-way Google Dri
 
 ---
 
+<div align="center">
+  <h3>Visitors 👀:</h3>
+  <img src="https://count.getloli.com/@InkMD?theme=3d-num&darkmode=1" alt="Visitor Counter" />
+</div>
+
+---
+
 > [!TIP]
 > **Local-First & Zero Backend:**  
 > Your notes live locally in **IndexedDB** (Web) or on your **local filesystem** (Desktop & Mobile). Cloud sync connects directly to your personal **Google Drive (`InkMD/` folder)**—no third-party database required.
@@ -159,6 +166,12 @@ InkMD/
 ├── tests/                      # Vitest unit tests
 └── docs/GOOGLE_DRIVE_SETUP.md  # OAuth setup guide
 ```
+
+---
+
+## ⭐ Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=Crystal-Studio-Labs/InkMD&type=date&legend=top-left)](https://www.star-history.com/#Crystal-Studio-Labs/InkMD&type=date&legend=top-left)
 
 ---
 
