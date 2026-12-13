@@ -1,9 +1,9 @@
-const CACHE_NAME = 'inkmd-cache-v2';
+const CACHE_NAME = 'inkmd-cache-v3';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(['/', '/index.html', '/manifest.webmanifest']))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(['/manifest.webmanifest']))
   );
 });
 
@@ -21,9 +21,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
+  // Network-first for HTML/navigation so new deployments never serve stale hashed chunk refs
+  if (event.request.mode === 'navigate' || url.pathname === '/' || url.pathname === '/index.html') {
+    event.respondWith(
+      fetch(event.request)
         .then((response) => {
           if (response.ok) {
             const clone = response.clone();
@@ -31,8 +32,22 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => cached);
-      return cached || networkFetch;
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // Cache-first for immutable hashed /assets/*
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached;
+      return fetch(event.request).then((response) => {
+        if (response.ok && url.pathname.startsWith('/assets/')) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      });
     })
   );
 });
