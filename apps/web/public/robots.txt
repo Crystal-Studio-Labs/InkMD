@@ -11,5 +11,5 @@ Allow: /
 User-agent: Google-Extended
 Allow: /
 
-Sitemap: https://ink-md-wheat.vercel.app/sitemap.xml
-LLMs-Txt: https://ink-md-wheat.vercel.app/llms.txt
+Sitemap: https://ink-md.vercel.app/sitemap.xml
+LLMs-Txt: https://ink-md.vercel.app/llms.txt

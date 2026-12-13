@@ -3,7 +3,7 @@
 > Local-first, open-source Modern Retro Markdown Editor for Web, Desktop, and Mobile by Crystal Studio Labs.
 
 ## Overview
-- Live Web App: https://ink-md-wheat.vercel.app/
+- Live Web App: https://ink-md.vercel.app/
 - Source Repository: https://github.com/Crystal-Studio-Labs/InkMD
 - License: MIT
 - Organization: Crystal Studio Labs (https://github.com/Crystal-Studio-Labs)
