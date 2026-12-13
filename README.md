@@ -138,10 +138,24 @@ flutter run -d linux
 
 ## 🖼️ Preview Gallery
 
-<div align="center">
-  <img src="assets/InkMD - Desktop View.png" alt="InkMD Desktop View" width="100%" style="border-radius: 12px; margin-bottom: 16px;" />
-  <img src="assets/InkMD - Mobile View.jpg" alt="InkMD Mobile View" width="320" style="border-radius: 16px;" />
-</div>
+<table align="center">
+  <thead>
+    <tr>
+      <th width="70%">Desktop View (Split Editor &amp; Live Preview)</th>
+      <th width="30%">Mobile View (Responsive Preview)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center" valign="middle">
+        <img src="assets/InkMD%20-%20Desktop%20View.png" alt="InkMD Desktop View" width="100%" />
+      </td>
+      <td align="center" valign="middle">
+        <img src="assets/InkMD%20-%20Mobile%20View.jpg" alt="InkMD Mobile View" width="240" />
+      </td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
