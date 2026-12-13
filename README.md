@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://img.icons8.com/fluency/240/000000/markdown.png" alt="InkMD Logo" width="96" height="96" />
+<img src="assets/logo.svg" alt="InkMD Logo" width="96" height="96" />
 
 # 🖋️ InkMD
 
@@ -173,13 +173,19 @@ InkMD/
 
 ## ⭐ Star History
 
-[![Star History Chart](https://api.star-history.com/svg?repos=Crystal-Studio-Labs/InkMD&type=date&legend=top-left)](https://www.star-history.com/#Crystal-Studio-Labs/InkMD&type=date&legend=top-left)
+<a href="https://www.star-history.com/#Crystal-Studio-Labs/InkMD&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Crystal-Studio-Labs/InkMD&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Crystal-Studio-Labs/InkMD&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=Crystal-Studio-Labs/InkMD&type=Date" />
+  </picture>
+</a>
 
 ---
 
 <div align="center">
 
-**© 2026 Crystal Studio Development**  
+**© 2026 Crystal Studio Labs**  
 Made with ❤️ and ☕ by [Shuvranshu Sahoo](https://github.com/shuvranshu)
 
 [MIT License](LICENSE) • [Contributing](CONTRIBUTING.md) • [Security Policy](SECURITY.md) • [Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases)

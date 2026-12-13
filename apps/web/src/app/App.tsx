@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
-  Download, Terminal, FileText, ChevronRight, ChevronDown,
+  Download, FileText, ChevronRight, ChevronDown,
   ListTree, FolderOpen, Minimize2, Cloud, Command,
   Printer, FileCode, LogOut, Copy, Sun, Moon
 } from 'lucide-react';
@@ -330,9 +330,7 @@ const App: React.FC = () => {
           <div className="flex items-center gap-2">
             <IconBtn onClick={() => setShowFiles((v) => !v)} icon={<FolderOpen size={17} />} label="Toggle Vault Sidebar" active={showFiles} />
             <IconBtn onClick={() => setShowOutline((v) => !v)} icon={<ListTree size={17} />} label="Toggle Outline Sidebar" active={showOutline} />
-            <div className="bg-orange-600/10 border border-orange-500/20 p-1.5 rounded text-[var(--accent)] ml-1">
-              <Terminal size={18} strokeWidth={2.5} />
-            </div>
+            <img src="/logo.svg" alt="InkMD Logo" className="w-7 h-7 rounded ml-1" />
             <div className="flex flex-col justify-center">
               <h1 className="font-bold text-[var(--heading-color)] text-sm tracking-wide leading-none">
                 INK<span className="text-[var(--accent)]">MD</span>
