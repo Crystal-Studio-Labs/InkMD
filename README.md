@@ -26,7 +26,7 @@ Powered by **React 19**, **CodeMirror 6**, **Flutter**, and **two-way Google Dri
 [![Flutter](https://img.shields.io/badge/Flutter-3-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
 
 <!-- Project & Community Stats -->
-[![Live Demo](https://img.shields.io/badge/Live%20App-ink--md--wheat.vercel.app-f97316?style=for-the-badge&logo=vercel&logoColor=white)](https://ink-md-wheat.vercel.app)
+[![Live Demo](https://img.shields.io/badge/Live%20App-ink--md.vercel.app-f97316?style=for-the-badge&logo=vercel&logoColor=white)](https://ink-md.vercel.app)
 [![CI](https://img.shields.io/github/actions/workflow/status/Crystal-Studio-Labs/InkMD/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/Crystal-Studio-Labs/InkMD/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Crystal-Studio-Labs/InkMD?style=for-the-badge&color=success&logo=github)](https://github.com/Crystal-Studio-Labs/InkMD/releases/tag/v1.0.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f?style=for-the-badge)](LICENSE)
