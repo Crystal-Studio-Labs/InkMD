@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+
+# AI & Answer Engine Discovery (AEO / GEO)
+User-agent: GPTBot
+Allow: /
+User-agent: ClaudeBot
+Allow: /
+User-agent: PerplexityBot
+Allow: /
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: https://ink-md-wheat.vercel.app/sitemap.xml
+LLMs-Txt: https://ink-md-wheat.vercel.app/llms.txt

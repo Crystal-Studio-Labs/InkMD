@@ -4,9 +4,122 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#121212" />
-    <meta name="description" content="InkMD — Modern Retro Markdown Editor with KaTeX, Mermaid, and Google Drive Sync" />
-    <title>InkMD — Modern Retro Editor</title>
+
+    <!-- Primary SEO -->
+    <title>InkMD — Modern Retro Markdown Editor | Local-First Web, Desktop & Mobile</title>
+    <meta name="title" content="InkMD — Modern Retro Markdown Editor | Local-First Web, Desktop & Mobile" />
+    <meta
+      name="description"
+      content="Write, preview, and sync Markdown anywhere. InkMD is an open-source, local-first Markdown editor powered by CodeMirror 6, KaTeX math, Mermaid diagrams, Obsidian callouts, and two-way Google Drive sync."
+    />
+    <meta
+      name="keywords"
+      content="InkMD, Markdown editor, CodeMirror 6, KaTeX, Mermaid diagrams, Obsidian callouts, local-first notes, Google Drive Markdown sync, offline PWA editor, Crystal Studio Labs"
+    />
+    <meta name="author" content="Crystal Studio Labs (Shuvransu Sekhar Sahoo)" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <link rel="canonical" href="https://ink-md-wheat.vercel.app/" />
+
+    <!-- Icons & PWA -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="InkMD by Crystal Studio Labs" />
+    <meta property="og:url" content="https://ink-md-wheat.vercel.app/" />
+    <meta property="og:title" content="InkMD — Modern Retro Markdown Editor" />
+    <meta
+      property="og:description"
+      content="Local-first Markdown editor with CodeMirror 6, KaTeX math, lazy Mermaid diagrams, slash commands, IndexedDB vault, and two-way Google Drive sync."
+    />
+    <meta property="og:image" content="https://ink-md-wheat.vercel.app/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="InkMD Modern Retro Markdown Editor Preview Card" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://ink-md-wheat.vercel.app/" />
+    <meta name="twitter:title" content="InkMD — Modern Retro Markdown Editor" />
+    <meta
+      name="twitter:description"
+      content="Local-first Markdown editor with CodeMirror 6, KaTeX math, Mermaid diagrams, slash commands, and two-way Google Drive sync."
+    />
+    <meta name="twitter:image" content="https://ink-md-wheat.vercel.app/og-image.png" />
+
+    <!-- GEO & AEO Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "InkMD",
+            "applicationCategory": "ProductivityApplication",
+            "applicationSubCategory": "Markdown Editor",
+            "operatingSystem": "Web, Linux, Windows, macOS, Android, iOS",
+            "url": "https://ink-md-wheat.vercel.app/",
+            "downloadUrl": "https://github.com/Crystal-Studio-Labs/InkMD/releases",
+            "softwareVersion": "1.0.0",
+            "license": "https://opensource.org/licenses/MIT",
+            "isAccessibleForFree": true,
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            },
+            "author": {
+              "@type": "Organization",
+              "name": "Crystal Studio Labs",
+              "url": "https://github.com/Crystal-Studio-Labs"
+            },
+            "featureList": [
+              "CodeMirror 6 virtualized Markdown editing with slash commands",
+              "GFM tables, interactive task checklists, footnotes, and emoji shortcodes",
+              "KaTeX inline and block LaTeX math rendering",
+              "Lazy-loaded Mermaid diagrams with SVG copy and export",
+              "Obsidian-style callouts and YAML frontmatter cards",
+              "IndexedDB multi-document vault and File System Access API",
+              "Two-way conflict-safe Google Drive cloud sync (drive.file scope)",
+              "Offline PWA and cross-platform Flutter Desktop & Mobile support"
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is InkMD?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "InkMD is an open-source, local-first Modern Retro Markdown editor built by Crystal Studio Labs for Web, Desktop, and Mobile, featuring CodeMirror 6, KaTeX math, Mermaid diagrams, slash commands, and optional two-way Google Drive sync."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does InkMD store my notes on third-party servers?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. InkMD is local-first—notes live in IndexedDB on the web or on your local filesystem on desktop and mobile. Optional cloud sync connects directly to your own Google Drive InkMD folder using the drive.file scope."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which Markdown extensions does InkMD support?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "InkMD supports CommonMark, GitHub-Flavored Markdown (tables, interactive task lists, footnotes), KaTeX LaTeX math, Mermaid diagrams, Obsidian-style callouts ([!NOTE], [!TIP], [!WARNING], [!CAUTION]), YAML frontmatter, and syntax-highlighted code blocks."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <!-- Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
