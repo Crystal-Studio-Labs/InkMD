@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/VERSION-2.0.0-f97316?style=for-the-badge&logo=semver&logoColor=white" alt="Version"/>
+  <img src="https://img.shields.io/badge/VERSION-1.0.0-f97316?style=for-the-badge&logo=semver&logoColor=white" alt="Version"/>
   <img src="https://img.shields.io/badge/LICENSE-OPEN_SOURCE-2ea44f?style=for-the-badge&logo=opensourceinitiative&logoColor=white" alt="License"/>
-  <a href="https://ink-md.vercel.app">
+  <a href="https://ink-md-wheat.vercel.app">
     <img src="https://img.shields.io/badge/STATUS-LIVE-success?style=for-the-badge&logo=vercel&logoColor=white" alt="Status"/>
   </a>
   <img src="https://img.shields.io/badge/PLATFORMS-WEB%20%7C%20DESKTOP%20%7C%20MOBILE-blueviolet?style=for-the-badge&logo=google-chrome&logoColor=white" alt="Platforms"/>
@@ -29,7 +29,7 @@
   <img src="https://img.shields.io/badge/FLUTTER-3-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter"/>
 </p>
 
-<a href="https://ink-md.vercel.app">
+<a href="https://ink-md-wheat.vercel.app">
   <img src="https://img.shields.io/badge/🚀_LAUNCH_INKMD-START_WRITING_NOW-f97316?style=for-the-badge&logoColor=white" alt="Launch InkMD"/>
 </a>
 
@@ -103,8 +103,7 @@ flutter run -d linux
 
 ## Roadmap
 
-- [x] **v1.0 Launch**: Modern Retro split-pane editor and live preview.
-- [x] **v2.0 Web Engine**: CodeMirror 6, KaTeX, Lazy Mermaid, Obsidian Callouts, YAML Frontmatter, `Ctrl+K` Command Palette, IndexedDB Vault, & Offline PWA.
+- [x] **v1.0.0 Release**: Modern Retro split-pane editor, CodeMirror 6, KaTeX, Lazy Mermaid, Obsidian Callouts, YAML Frontmatter, `Ctrl+K` Command Palette, IndexedDB Vault, & Offline PWA.
 - [x] **Google Drive Cloud Sync**: Two-way, conflict-safe sync (`drive.file` scope).
 - [x] **Flutter Client**: Cross-platform Desktop & Mobile app in `flutter_app/`.
 
