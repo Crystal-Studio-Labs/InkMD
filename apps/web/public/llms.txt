@@ -1,6 +1,6 @@
 # InkMD
 
-> Local-first, non-commercial Modern Retro Markdown Editor for Web, Desktop, and Mobile by Crystal Studio Labs.
+> Local-first, non-commercial Modern Markdown Editor for Web, Desktop, and Mobile by Crystal Studio Labs.
 
 ## Overview
 - Live Web App: https://ink-md.vercel.app/
@@ -9,7 +9,7 @@
 - Organization: Crystal Studio Labs (https://github.com/Crystal-Studio-Labs)
 
 ## Core Capabilities
-- **Editor**: CodeMirror 6 with Retro Dark & Clean Light themes, code folding, inline find/replace (`Ctrl+F`), smart Markdown keybindings, and `/` slash commands (`/table`, `/mermaid`, `/math`, `/note`, `/tip`, `/warning`, `/task`).
+- **Editor**: CodeMirror 6 with Paper Light (default), Midnight Dark, Nordic Slate, and Sepia Warm themes, code folding, inline find/replace (`Ctrl+F`), smart Markdown keybindings, and `/` slash commands (`/table`, `/mermaid`, `/math`, `/note`, `/tip`, `/warning`, `/task`).
 - **Markdown Rendering**: CommonMark, GitHub-Flavored Markdown (tables, footnotes, interactive task checkboxes), KaTeX LaTeX math, lazy-loaded Mermaid diagrams with SVG export, Obsidian callouts (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`), YAML frontmatter cards, and syntax-highlighted code blocks.
 - **Storage & Cloud Sync**: Zero-backend local-first storage (IndexedDB on Web; local `.md` files on Desktop/Mobile) with optional two-way, conflict-safe Google Drive sync (`drive.file` scope inside the user's `InkMD/` folder).
 - **Exports & Offline**: Export `.md`, standalone styled `.html`, Copy HTML, Print/PDF, and offline PWA support.

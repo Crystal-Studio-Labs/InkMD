@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useState } from 'react';
 import { Copy, Check, Download } from 'lucide-react';
 
-let mermaidInitialized = false;
+let mermaidLastDark: boolean | null = null;
 const svgCache = new Map<string, string>();
 
 interface MermaidBlockProps {
@@ -11,12 +11,17 @@ interface MermaidBlockProps {
 export const MermaidBlock: React.FC<MermaidBlockProps> = React.memo(({ chart }) => {
   const trimmed = chart.trim();
   const id = useId().replace(/:/g, '');
-  const [svg, setSvg] = useState<string>(() => svgCache.get(trimmed) ?? '');
+  const isDark =
+    typeof document !== 'undefined' &&
+    ['midnight', 'nordic'].includes(document.documentElement.getAttribute('data-theme') ?? 'paper');
+  const cacheKey = `${isDark ? 'dark' : 'light'}:${trimmed}`;
+
+  const [svg, setSvg] = useState<string>(() => svgCache.get(cacheKey) ?? '');
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    const cached = svgCache.get(trimmed);
+    const cached = svgCache.get(cacheKey);
     if (cached) {
       setSvg(cached);
       setError(null);
@@ -27,23 +32,16 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = React.memo(({ chart }) 
     const renderChart = async () => {
       try {
         const { default: mermaid } = await import('mermaid');
-        if (!mermaidInitialized) {
+        if (mermaidLastDark !== isDark) {
           mermaid.initialize({
             startOnLoad: false,
-            theme: 'dark',
-            themeVariables: {
-              primaryColor: '#262626',
-              primaryBorderColor: '#f97316',
-              primaryTextColor: '#e5e5e5',
-              lineColor: '#a3a3a3',
-              background: '#121212',
-            },
+            theme: isDark ? 'dark' : 'default',
             securityLevel: 'strict',
           });
-          mermaidInitialized = true;
+          mermaidLastDark = isDark;
         }
-        const { svg: renderedSvg } = await mermaid.render(`mermaid-${id}`, trimmed);
-        svgCache.set(trimmed, renderedSvg);
+        const { svg: renderedSvg } = await mermaid.render(`mermaid-${id}-${isDark ? 'd' : 'l'}`, trimmed);
+        svgCache.set(cacheKey, renderedSvg);
         if (!cancelled) {
           setSvg(renderedSvg);
           setError(null);
@@ -58,7 +56,7 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = React.memo(({ chart }) 
     return () => {
       cancelled = true;
     };
-  }, [trimmed, id]);
+  }, [trimmed, id, isDark, cacheKey]);
 
   const handleCopySvg = async () => {
     if (!svg) return;
@@ -80,30 +78,30 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = React.memo(({ chart }) 
 
   if (error) {
     return (
-      <div className="my-4 rounded-md border border-red-500/40 bg-red-950/30 p-3 text-xs text-red-300 font-mono">
+      <div className="my-4 rounded-md border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-500 font-mono">
         Mermaid error: {error}
       </div>
     );
   }
 
   return (
-    <div className="my-5 rounded-md border border-[#333333] bg-[#0f0f0f] overflow-hidden">
-      <div className="flex items-center justify-between px-3 py-1.5 bg-[#1a1a1a] border-b border-[#333333] text-[11px] font-mono text-[#a3a3a3]">
+    <div className="my-5 rounded-md border border-[var(--border-color)] bg-[var(--bg-body)] overflow-hidden">
+      <div className="flex items-center justify-between px-3 py-1.5 bg-[var(--bg-panel)] border-b border-[var(--border-color)] text-[11px] font-mono text-[var(--text-secondary)]">
         <span>mermaid</span>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={handleCopySvg}
-            className="flex items-center gap-1 px-2 py-0.5 rounded hover:bg-[#262626] hover:text-white transition-colors"
+            className="flex items-center gap-1 px-2 py-0.5 rounded hover:bg-[var(--bg-hover)] hover:text-[var(--heading-color)] transition-colors"
             title="Copy SVG"
           >
-            {copied ? <Check size={12} className="text-orange-500" /> : <Copy size={12} />}
+            {copied ? <Check size={12} className="text-[var(--accent)]" /> : <Copy size={12} />}
             <span>{copied ? 'Copied' : 'Copy SVG'}</span>
           </button>
           <button
             type="button"
             onClick={handleDownloadSvg}
-            className="flex items-center gap-1 px-2 py-0.5 rounded hover:bg-[#262626] hover:text-white transition-colors"
+            className="flex items-center gap-1 px-2 py-0.5 rounded hover:bg-[var(--bg-hover)] hover:text-[var(--heading-color)] transition-colors"
             title="Download SVG"
           >
             <Download size={12} />

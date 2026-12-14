@@ -57,31 +57,31 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/75 backdrop-blur-xs"
+      className="no-print fixed inset-0 z-50 flex items-start justify-center pt-20 bg-black/50 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-lg border border-[#333333] bg-[#1a1a1a] shadow-2xl overflow-hidden"
+        className="w-full max-w-lg rounded-xl border border-[var(--border-color)] bg-[var(--bg-panel)] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
       >
-        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-[#333333] bg-[#121212]">
-          <Search size={15} className="text-orange-500" />
+        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-[var(--border-color)] bg-[var(--bg-body)]">
+          <Search size={15} className="text-[var(--accent)]" />
           <input
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search commands, templates, exports..."
-            className="w-full bg-transparent text-sm text-gray-100 placeholder:text-gray-500 focus:outline-none"
+            placeholder="Search commands, themes, exports..."
+            className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
-          <span className="flex items-center gap-1 text-[10px] font-mono text-gray-500 border border-[#333333] rounded px-1.5 py-0.5">
+          <span className="flex items-center gap-1 text-[10px] font-mono text-[var(--text-muted)] border border-[var(--border-color)] rounded px-1.5 py-0.5">
             <Command size={10} />K
           </span>
         </div>
 
         <div className="max-h-80 overflow-y-auto p-1.5">
           {filtered.length === 0 ? (
-            <div className="py-8 text-center text-xs text-gray-500">No matching commands</div>
+            <div className="py-8 text-center text-xs text-[var(--text-muted)]">No matching commands</div>
           ) : (
             filtered.map((action, idx) => {
               const active = idx === selectedIndex;
@@ -94,22 +94,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
                     action.run();
                     onClose();
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2 text-left text-sm rounded transition-colors ${
+                  className={`w-full flex items-center justify-between px-3 py-2 text-left text-sm rounded-md transition-colors ${
                     active
-                      ? 'bg-[#262626] text-orange-400'
-                      : 'text-gray-300 hover:bg-[#262626]'
+                      ? 'bg-[var(--bg-hover)] text-[var(--accent)] font-medium'
+                      : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                   }`}
                 >
                   <div className="flex items-center gap-2">
                     {action.category && (
-                      <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#121212] text-gray-500 border border-[#333333]">
+                      <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[var(--bg-body)] text-[var(--text-muted)] border border-[var(--border-color)]">
                         {action.category}
                       </span>
                     )}
                     <span>{action.label}</span>
                   </div>
                   {action.shortcut && (
-                    <span className="text-[11px] font-mono text-gray-500">{action.shortcut}</span>
+                    <span className="text-[11px] font-mono text-[var(--text-muted)]">{action.shortcut}</span>
                   )}
                 </button>
               );

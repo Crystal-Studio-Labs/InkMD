@@ -60,7 +60,7 @@ export const DriveConnectModal: React.FC<DriveConnectModalProps> = ({
           </div>
 
           {!hasClientId && (
-            <div className="rounded-md border border-orange-500/40 bg-orange-500/10 p-3 text-orange-300">
+            <div className="rounded-md border border-[var(--accent)]/40 bg-[var(--accent)]/10 p-3 text-[var(--accent)]">
               Set <code className="font-mono">VITE_GOOGLE_CLIENT_ID</code> in <code className="font-mono">apps/web/.env</code> to enable Google OAuth sign-in on self-hosted instances.
             </div>
           )}

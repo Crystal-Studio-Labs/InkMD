@@ -1,10 +1,10 @@
 {
-  "name": "InkMD — Modern Retro Markdown Editor",
+  "name": "InkMD — Modern Markdown Editor",
   "short_name": "InkMD",
   "description": "Local-first, blazing-fast Markdown editor with KaTeX, Mermaid, and Google Drive sync by Crystal Studio Labs.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#121212",
+  "background_color": "#ffffff",
   "theme_color": "#f97316",
   "icons": [
     {

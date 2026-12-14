@@ -30,7 +30,7 @@ import {
   closeBracketsKeymap,
 } from '@codemirror/autocomplete';
 import { tags } from '@lezer/highlight';
-import type { InkTheme } from '../../core/theme';
+import { isDarkTheme, type InkTheme } from '../../core/theme';
 import { slashCommandCompletion } from './slashCommands';
 
 export interface CursorPosition {
@@ -50,6 +50,8 @@ export interface CodeMirrorEditorHandle {
 interface CodeMirrorEditorProps {
   value: string;
   theme: InkTheme;
+  fontSize?: number;
+  showLineNumbers?: boolean;
   onChange: (value: string) => void;
   onCursorChange?: (pos: CursorPosition) => void;
   onScrollRatioChange?: (ratio: number) => void;
@@ -71,30 +73,41 @@ const darkHighlight = HighlightStyle.define([
 ]);
 
 const lightHighlight = HighlightStyle.define([
-  { tag: tags.heading, color: '#09090b', fontWeight: '700' },
-  { tag: tags.strong, color: '#09090b', fontWeight: '700' },
-  { tag: tags.emphasis, color: '#27272a', fontStyle: 'italic' },
-  { tag: tags.strikethrough, textDecoration: 'line-through', color: '#71717a' },
+  { tag: tags.heading, color: '#0f172a', fontWeight: '700' },
+  { tag: tags.strong, color: '#0f172a', fontWeight: '700' },
+  { tag: tags.emphasis, color: '#334155', fontStyle: 'italic' },
+  { tag: tags.strikethrough, textDecoration: 'line-through', color: '#64748b' },
   { tag: tags.link, color: '#ea580c', textDecoration: 'underline' },
   { tag: tags.url, color: '#c2410c' },
   { tag: tags.monospace, color: '#c2410c', fontFamily: "'JetBrains Mono', monospace" },
-  { tag: tags.quote, color: '#52525b', fontStyle: 'italic' },
+  { tag: tags.quote, color: '#475569', fontStyle: 'italic' },
   { tag: tags.keyword, color: '#c2410c' },
   { tag: tags.string, color: '#15803d' },
-  { tag: tags.comment, color: '#71717a', fontStyle: 'italic' },
+  { tag: tags.comment, color: '#64748b', fontStyle: 'italic' },
   { tag: tags.number, color: '#1d4ed8' },
 ]);
 
-function buildThemeExtension(theme: InkTheme) {
-  const isDark = theme === 'dark';
+const PALETTE: Record<
+  InkTheme,
+  { bg: string; panel: string; hover: string; border: string; text: string; muted: string; accent: string }
+> = {
+  paper: { bg: '#ffffff', panel: '#f8fafc', hover: '#f1f5f9', border: '#e2e8f0', text: '#1e293b', muted: '#94a3b8', accent: '#ea580c' },
+  sepia: { bg: '#fbf7f0', panel: '#f5efe4', hover: '#ebe2d2', border: '#dfd3bf', text: '#3b2f24', muted: '#8b7660', accent: '#b45309' },
+  midnight: { bg: '#121212', panel: '#1a1a1a', hover: '#262626', border: '#333333', text: '#d4d4d4', muted: '#525252', accent: '#f97316' },
+  nordic: { bg: '#0f172a', panel: '#1e293b', hover: '#334155', border: '#334155', text: '#e2e8f0', muted: '#64748b', accent: '#38bdf8' },
+};
+
+function buildThemeExtension(theme: InkTheme, fontSize: number) {
+  const dark = isDarkTheme(theme);
+  const p = PALETTE[theme];
   return [
     EditorView.theme(
       {
         '&': {
           height: '100%',
-          fontSize: '14px',
-          backgroundColor: isDark ? '#121212' : '#fafafa',
-          color: isDark ? '#d4d4d4' : '#18181b',
+          fontSize: `${fontSize}px`,
+          backgroundColor: p.bg,
+          color: p.text,
         },
         '.cm-scroller': {
           overflow: 'auto',
@@ -103,54 +116,55 @@ function buildThemeExtension(theme: InkTheme) {
         },
         '.cm-content': {
           padding: '24px 16px 64px',
-          caretColor: isDark ? '#f97316' : '#ea580c',
+          caretColor: p.accent,
         },
         '.cm-cursor, .cm-dropCursor': {
-          borderLeftColor: isDark ? '#f97316' : '#ea580c',
+          borderLeftColor: p.accent,
           borderLeftWidth: '2px',
         },
         '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
-          backgroundColor: isDark ? 'rgba(249, 115, 22, 0.25)' : 'rgba(234, 88, 12, 0.2)',
+          backgroundColor: dark ? 'rgba(249, 115, 22, 0.25)' : 'rgba(234, 88, 12, 0.18)',
         },
         '.cm-activeLine': {
-          backgroundColor: isDark ? 'rgba(255, 255, 255, 0.025)' : 'rgba(0, 0, 0, 0.03)',
+          backgroundColor: dark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(15, 23, 42, 0.03)',
         },
         '.cm-gutters': {
-          backgroundColor: isDark ? '#121212' : '#fafafa',
-          borderRight: isDark ? '1px solid #262626' : '1px solid #e4e4e7',
-          color: isDark ? '#525252' : '#a1a1aa',
+          backgroundColor: p.bg,
+          borderRight: `1px solid ${p.border}`,
+          color: p.muted,
           userSelect: 'none',
         },
         '.cm-activeLineGutter': {
-          backgroundColor: isDark ? '#1a1a1a' : '#f4f4f5',
-          color: isDark ? '#f97316' : '#ea580c',
+          backgroundColor: p.panel,
+          color: p.accent,
         },
         '.cm-panels': {
-          backgroundColor: isDark ? '#1a1a1a' : '#ffffff',
-          color: isDark ? '#e5e5e5' : '#18181b',
-          borderTop: isDark ? '1px solid #333333' : '1px solid #e4e4e7',
+          backgroundColor: p.panel,
+          color: p.text,
+          borderTop: `1px solid ${p.border}`,
         },
         '.cm-tooltip-autocomplete': {
-          backgroundColor: isDark ? '#1a1a1a' : '#ffffff',
-          border: isDark ? '1px solid #333333' : '1px solid #e4e4e7',
-          color: isDark ? '#e5e5e5' : '#18181b',
+          backgroundColor: p.panel,
+          border: `1px solid ${p.border}`,
+          color: p.text,
         },
         '.cm-tooltip-autocomplete ul li[aria-selected]': {
-          backgroundColor: isDark ? '#262626' : '#f4f4f5',
-          color: isDark ? '#f97316' : '#ea580c',
+          backgroundColor: p.hover,
+          color: p.accent,
         },
       },
-      { dark: isDark }
+      { dark }
     ),
-    syntaxHighlighting(isDark ? darkHighlight : lightHighlight),
+    syntaxHighlighting(dark ? darkHighlight : lightHighlight),
   ];
 }
 
 export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEditorProps>(
-  ({ value, theme, onChange, onCursorChange, onScrollRatioChange }, ref) => {
+  ({ value, theme, fontSize = 14, showLineNumbers = true, onChange, onCursorChange, onScrollRatioChange }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const viewRef = useRef<EditorView | null>(null);
     const themeCompartmentRef = useRef(new Compartment());
+    const gutterCompartmentRef = useRef(new Compartment());
     const onChangeRef = useRef(onChange);
     const onCursorRef = useRef(onCursorChange);
     const onScrollRef = useRef(onScrollRatioChange);
@@ -188,10 +202,10 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       const state = EditorState.create({
         doc: value,
         extensions: [
-          lineNumbers(),
-          highlightActiveLineGutter(),
+          gutterCompartmentRef.current.of(
+            showLineNumbers ? [lineNumbers(), highlightActiveLineGutter(), foldGutter()] : []
+          ),
           highlightActiveLine(),
-          foldGutter(),
           codeFolding(),
           history(),
           closeBrackets(),
@@ -206,7 +220,7 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
             ...foldKeymap,
           ]),
           markdown(),
-          themeCompartmentRef.current.of(buildThemeExtension(theme)),
+          themeCompartmentRef.current.of(buildThemeExtension(theme, fontSize)),
           EditorView.lineWrapping,
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
@@ -249,12 +263,19 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
       };
     }, []);
 
-    // Reconfigure theme dynamically without losing undo stack or cursor
     useEffect(() => {
       viewRef.current?.dispatch({
-        effects: themeCompartmentRef.current.reconfigure(buildThemeExtension(theme)),
+        effects: themeCompartmentRef.current.reconfigure(buildThemeExtension(theme, fontSize)),
       });
-    }, [theme]);
+    }, [theme, fontSize]);
+
+    useEffect(() => {
+      viewRef.current?.dispatch({
+        effects: gutterCompartmentRef.current.reconfigure(
+          showLineNumbers ? [lineNumbers(), highlightActiveLineGutter(), foldGutter()] : []
+        ),
+      });
+    }, [showLineNumbers]);
 
     useEffect(() => {
       const view = viewRef.current;

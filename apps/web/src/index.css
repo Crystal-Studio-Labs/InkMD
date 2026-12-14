@@ -3,7 +3,45 @@
 @import "highlight.js/styles/atom-one-dark.css";
 
 :root,
-html[data-theme="dark"] {
+html[data-theme="paper"] {
+  --bg-body: #ffffff;
+  --bg-panel: #f8fafc;
+  --bg-hover: #f1f5f9;
+  --border-color: #e2e8f0;
+  --text-primary: #1e293b;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --heading-color: #0f172a;
+  --code-bg: #f1f5f9;
+  --code-text: #c2410c;
+  --pre-bg: #1e293b;
+  --pre-header-bg: #0f172a;
+  --accent: #ea580c;
+  --accent-hover: #c2410c;
+  --selection: rgba(234, 88, 12, 0.18);
+  color-scheme: light;
+}
+
+html[data-theme="sepia"] {
+  --bg-body: #fbf7f0;
+  --bg-panel: #f5efe4;
+  --bg-hover: #ebe2d2;
+  --border-color: #dfd3bf;
+  --text-primary: #3b2f24;
+  --text-secondary: #685643;
+  --text-muted: #8b7660;
+  --heading-color: #241b13;
+  --code-bg: #efe6d6;
+  --code-text: #9a3412;
+  --pre-bg: #29211a;
+  --pre-header-bg: #1e1812;
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --selection: rgba(180, 83, 9, 0.2);
+  color-scheme: light;
+}
+
+html[data-theme="midnight"] {
   --bg-body: #121212;
   --bg-panel: #1a1a1a;
   --bg-hover: #262626;
@@ -15,28 +53,30 @@ html[data-theme="dark"] {
   --code-bg: #262626;
   --code-text: #fb923c;
   --pre-bg: #0f0f0f;
+  --pre-header-bg: #1a1a1a;
   --accent: #f97316;
   --accent-hover: #ea580c;
   --selection: rgba(249, 115, 22, 0.25);
   color-scheme: dark;
 }
 
-html[data-theme="light"] {
-  --bg-body: #fafafa;
-  --bg-panel: #ffffff;
-  --bg-hover: #f4f4f5;
-  --border-color: #e4e4e7;
-  --text-primary: #18181b;
-  --text-secondary: #52525b;
-  --text-muted: #71717a;
-  --heading-color: #09090b;
-  --code-bg: #f4f4f5;
-  --code-text: #c2410c;
-  --pre-bg: #18181b;
-  --accent: #ea580c;
-  --accent-hover: #c2410c;
-  --selection: rgba(234, 88, 12, 0.2);
-  color-scheme: light;
+html[data-theme="nordic"] {
+  --bg-body: #0f172a;
+  --bg-panel: #1e293b;
+  --bg-hover: #334155;
+  --border-color: #334155;
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --heading-color: #f8fafc;
+  --code-bg: #1e293b;
+  --code-text: #38bdf8;
+  --pre-bg: #0b1120;
+  --pre-header-bg: #162032;
+  --accent: #38bdf8;
+  --accent-hover: #0284c7;
+  --selection: rgba(56, 189, 248, 0.22);
+  color-scheme: dark;
 }
 
 html,
@@ -46,18 +86,16 @@ body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-/* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
 }
 ::-webkit-scrollbar-track {
   background-color: var(--bg-body);
   border-left: 1px solid var(--border-color);
 }
 ::-webkit-scrollbar-thumb {
-  background-color: #525252;
-  border: 2px solid var(--bg-body);
+  background-color: var(--border-color);
   border-radius: 99px;
 }
 
@@ -69,10 +107,10 @@ body {
   scrollbar-width: none;
 }
 
-/* Markdown Preview Styling - Clean Paper Look */
+/* Markdown Preview Styling */
 .markdown-preview {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  line-height: 1.7;
+  line-height: 1.75;
   color: var(--text-primary);
   word-wrap: break-word;
 }
@@ -126,7 +164,7 @@ body {
 
 .markdown-preview blockquote {
   border-left: 3px solid var(--accent);
-  background: rgba(249, 115, 22, 0.06);
+  background: var(--selection);
   padding: 0.65em 1em;
   margin: 1.25em 0;
   font-style: italic;

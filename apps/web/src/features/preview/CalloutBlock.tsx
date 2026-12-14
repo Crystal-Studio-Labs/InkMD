@@ -54,7 +54,7 @@ export const CalloutBlock: React.FC<CalloutBlockProps> = ({ kind, title, childre
         <Icon size={16} />
         <span>{title}</span>
       </div>
-      <div className="text-[#d4d4d4] text-sm [&>p:last-child]:mb-0">{children}</div>
+      <div className="text-[var(--text-primary)] text-sm [&>p:last-child]:mb-0">{children}</div>
     </div>
   );
 };

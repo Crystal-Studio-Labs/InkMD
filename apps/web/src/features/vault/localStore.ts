@@ -55,7 +55,7 @@ const user: User = {
 \`\`\`
 
 ### Task List
-- [x] Modern Retro UI (\`#121212\` & \`#f97316\`)
+- [x] Crisp multi-theme workspace (\`Paper Light\` default + 3 themes)
 - [x] CodeMirror 6 + KaTeX + Lazy Mermaid + Callouts
 - [ ] Connect Google Drive for cross-device sync
 

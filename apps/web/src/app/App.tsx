@@ -2,11 +2,12 @@ import React, { useState, useRef, useEffect, useMemo, useCallback, useDeferredVa
 import {
   Download, FileText, ChevronRight, ChevronDown,
   ListTree, FolderOpen, Minimize2, Cloud, Command,
-  Printer, FileCode, LogOut, Copy, Sun, Moon
+  Printer, FileCode, LogOut, Copy, Palette, Settings
 } from 'lucide-react';
 import { IconBtn } from '../components/IconBtn';
 import { CommandPalette, type CommandAction } from '../components/CommandPalette';
-import { getInitialTheme, applyTheme, type InkTheme } from '../core/theme';
+import { getInitialTheme, applyTheme, INK_THEMES, type InkTheme } from '../core/theme';
+import { SettingsModal } from '../features/settings/SettingsModal';
 import {
   CodeMirrorEditor,
   type CodeMirrorEditorHandle,
@@ -18,6 +19,7 @@ import { MarkdownPreview } from '../features/preview/MarkdownPreview';
 import type { HeadingItem } from '../features/preview/markdownExtensions';
 import {
   type InkDocument,
+  DEFAULT_WELCOME_MARKDOWN,
   initializeVault,
   saveDocument,
   deleteDocument,
@@ -50,8 +52,13 @@ const App: React.FC = () => {
   const [syncScroll, setSyncScroll] = useState(true);
   const [zenMode, setZenMode] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [driveModalOpen, setDriveModalOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [fontSize, setFontSize] = useState<number>(() => Number(localStorage.getItem('inkmd_font_size')) || 14);
+  const [showLineNumbers, setShowLineNumbers] = useState<boolean>(
+    () => localStorage.getItem('inkmd_line_numbers') !== 'false'
+  );
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, col: 1 });
   const [syncState, setSyncState] = useState<{
     status: 'idle' | 'syncing' | 'synced' | 'error';
@@ -68,6 +75,25 @@ const App: React.FC = () => {
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  const handleChangeFontSize = (size: number) => {
+    setFontSize(size);
+    localStorage.setItem('inkmd_font_size', String(size));
+  };
+
+  const handleToggleLineNumbers = () => {
+    setShowLineNumbers((prev) => {
+      const next = !prev;
+      localStorage.setItem('inkmd_line_numbers', String(next));
+      return next;
+    });
+  };
+
+  const cycleTheme = () => {
+    const idx = INK_THEMES.findIndex((t) => t.id === theme);
+    const next = INK_THEMES[(idx + 1) % INK_THEMES.length];
+    setTheme(next.id);
+  };
 
   useEffect(() => {
     initializeVault().then(({ docs, activeId }) => {
@@ -161,10 +187,38 @@ const App: React.FC = () => {
     handleSelectDoc(newDoc.id);
   };
 
+  const handleRestoreWelcomeNote = async () => {
+    const welcomeDoc = createNewDocument('inkmd-guide', DEFAULT_WELCOME_MARKDOWN);
+    await saveDocument(welcomeDoc);
+    setDocuments((prev) => [welcomeDoc, ...prev]);
+    handleSelectDoc(welcomeDoc.id);
+  };
+
+  const handleRenameDoc = async (id: string, nextTitle: string) => {
+    const cleanTitle = nextTitle.trim().replace(/\.md$/i, '') || 'untitled';
+    const existing = documents.find((d) => d.id === id);
+    if (!existing) return;
+    const updated: InkDocument = {
+      ...existing,
+      title: cleanTitle,
+      updatedAt: new Date().toISOString(),
+    };
+    await saveDocument(updated);
+    setDocuments((prev) => prev.map((d) => (d.id === id ? updated : d)));
+  };
+
   const handleDeleteDoc = async (id: string) => {
-    if (documents.length <= 1) return;
     await deleteDocument(id);
     const remaining = documents.filter((d) => d.id !== id);
+    if (remaining.length === 0) {
+      const fallback = createNewDocument('untitled', '# Untitled\n\n');
+      await saveDocument(fallback);
+      setDocuments([fallback]);
+      setOpenTabIds([fallback.id]);
+      setActiveDocId(fallback.id);
+      setActiveDocumentId(fallback.id);
+      return;
+    }
     setDocuments(remaining);
     setOpenTabIds((prev) => {
       const filtered = prev.filter((t) => t !== id);
@@ -293,8 +347,17 @@ const App: React.FC = () => {
 
   const commandActions: CommandAction[] = useMemo(
     () => [
-      { id: 'theme', category: 'Theme', label: theme === 'dark' ? 'Switch to Clean Light Theme' : 'Switch to Retro Dark Theme', run: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')) },
+      { id: 'theme-cycle', category: 'Theme', label: 'Cycle Color Theme (Paper / Midnight / Nordic / Sepia)', run: cycleTheme },
+      ...INK_THEMES.map((t) => ({
+        id: `theme-${t.id}`,
+        category: 'Theme',
+        label: `Switch Theme: ${t.label}`,
+        run: () => setTheme(t.id),
+      })),
+      { id: 'open-settings', category: 'App', label: 'Open Settings & About', run: () => setSettingsOpen(true) },
+      { id: 'restore-guide', category: 'Vault', label: 'Load Sample Welcome Guide Note', run: handleRestoreWelcomeNote },
       { id: 'new-note', category: 'Vault', label: 'Create New Note Tab', run: handleCreateDoc },
+      { id: 'delete-note', category: 'Vault', label: 'Delete Current Note', run: () => { if (activeDoc && window.confirm(`Delete "${activeDoc.title || 'untitled'}.md"?`)) handleDeleteDoc(activeDoc.id); } },
       { id: 'toggle-vault', category: 'View', label: showFiles ? 'Hide Vault Sidebar' : 'Show Vault Sidebar', run: () => setShowFiles((v) => !v) },
       { id: 'toggle-outline', category: 'View', label: showOutline ? 'Hide Outline Sidebar' : 'Show Outline Sidebar', run: () => setShowOutline((v) => !v) },
       { id: 'mode-split', category: 'View', label: 'Switch to Split View', run: () => setViewMode('split') },
@@ -337,33 +400,33 @@ const App: React.FC = () => {
       />
 
       {!zenMode && (
-        <header className="no-print flex-none h-14 bg-[var(--bg-panel)] border-b border-[var(--border-color)] flex items-center justify-between px-4 z-20">
-          <div className="flex items-center gap-2">
+        <header className="no-print flex-none h-14 bg-[var(--bg-panel)] border-b border-[var(--border-color)] flex items-center justify-between px-2 sm:px-4 gap-1 sm:gap-2 z-20">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <IconBtn onClick={() => setShowFiles((v) => !v)} icon={<FolderOpen size={17} />} label="Toggle Vault Sidebar" active={showFiles} />
-            <IconBtn onClick={() => setShowOutline((v) => !v)} icon={<ListTree size={17} />} label="Toggle Outline Sidebar" active={showOutline} />
-            <img src="/logo.svg" alt="InkMD Logo" className="w-7 h-7 rounded ml-1" />
+            <IconBtn onClick={() => setShowOutline((v) => !v)} icon={<ListTree size={17} />} label="Toggle Outline Sidebar" active={showOutline} className="hidden sm:flex" />
+            <img src="/logo.svg" alt="InkMD Logo" className="w-7 h-7 rounded ml-0.5 sm:ml-1" />
             <div className="flex flex-col justify-center">
-              <h1 className="font-bold text-[var(--heading-color)] text-sm tracking-wide leading-none">
+              <h1 className="font-bold text-[var(--heading-color)] text-xs sm:text-sm tracking-wide leading-none">
                 INK<span className="text-[var(--accent)]">MD</span>
               </h1>
-              <span className="text-[10px] text-[var(--text-muted)] font-mono mt-0.5">v1.0.0</span>
+              <span className="hidden sm:inline text-[10px] text-[var(--text-muted)] font-mono mt-0.5">v1.0.0</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 bg-[var(--bg-body)] border border-[var(--border-color)] rounded px-3 py-1.5 focus-within:border-[var(--accent)] transition-colors mx-2 max-w-xs flex-1 sm:flex-none">
-            <FileText size={14} className="text-[var(--text-muted)] shrink-0" />
+          <div className="flex items-center gap-1.5 bg-[var(--bg-body)] border border-[var(--border-color)] rounded px-2 sm:px-3 py-1.5 focus-within:border-[var(--accent)] transition-colors mx-0.5 sm:mx-2 min-w-0 flex-1 sm:flex-none max-w-[140px] sm:max-w-xs">
+            <FileText size={13} className="text-[var(--text-muted)] shrink-0 hidden sm:block" />
             <input
               type="text"
               value={filename}
               onChange={(e) => updateActiveDoc({ title: e.target.value })}
-              className="bg-transparent border-none outline-none text-xs text-[var(--text-primary)] w-full sm:w-32 font-mono"
+              className="bg-transparent border-none outline-none text-xs text-[var(--text-primary)] min-w-0 w-full sm:w-32 font-mono"
               placeholder="filename"
               spellCheck={false}
             />
-            <span className="text-xs text-[var(--text-muted)] font-mono select-none">.md</span>
+            <span className="text-[11px] sm:text-xs text-[var(--text-muted)] font-mono select-none shrink-0">.md</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <div className="hidden lg:flex items-center text-xs text-[var(--text-muted)] gap-3 mr-1 font-mono">
               <span>{wordCount} w</span>
               <span>{markdown.length} ch</span>
@@ -371,9 +434,16 @@ const App: React.FC = () => {
             </div>
 
             <IconBtn
-              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-              icon={theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-              label={theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Retro Dark Theme'}
+              onClick={cycleTheme}
+              icon={<Palette size={16} />}
+              label={`Theme: ${INK_THEMES.find((t) => t.id === theme)?.label ?? 'Paper Light'} (Click to switch)`}
+              className="hidden sm:flex"
+            />
+
+            <IconBtn
+              onClick={() => setSettingsOpen(true)}
+              icon={<Settings size={16} />}
+              label="Settings & About"
             />
 
             <button
@@ -390,7 +460,7 @@ const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDriveModalOpen(true)}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium border transition-colors ${
+                className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded text-xs font-medium border transition-colors ${
                   syncState.status === 'synced'
                     ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-500'
                     : syncState.status === 'error'
@@ -425,7 +495,7 @@ const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setExportMenuOpen((v) => !v)}
-                className="flex items-center gap-1.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white px-3.5 py-1.5 rounded-[4px] text-xs font-semibold tracking-wide transition-all shadow-sm"
+                className="flex items-center gap-1 sm:gap-1.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white px-2.5 sm:px-3.5 py-1.5 rounded-[4px] text-xs font-semibold tracking-wide transition-all shadow-sm"
               >
                 <Download size={14} strokeWidth={2.5} />
                 <span className="hidden sm:inline">EXPORT</span>
@@ -507,6 +577,7 @@ const App: React.FC = () => {
             activeDocId={activeDoc?.id ?? ''}
             onSelect={handleSelectDoc}
             onCreate={handleCreateDoc}
+            onRename={handleRenameDoc}
             onDelete={handleDeleteDoc}
             onOpenDiskFile={handleOpenDiskFile}
             onClose={() => setShowFiles(false)}
@@ -523,13 +594,15 @@ const App: React.FC = () => {
 
         {viewMode !== 'preview' && (
           <section className="no-print flex-1 flex flex-col bg-[var(--bg-body)] relative min-w-0">
-            <div className="absolute top-0 right-4 bg-[var(--bg-panel)] border border-t-0 border-[var(--border-color)] px-2 py-0.5 rounded-b text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-widest z-10 pointer-events-none">
+            <div className="hidden md:block absolute top-0 right-4 bg-[var(--bg-panel)] border border-t-0 border-[var(--border-color)] px-2 py-0.5 rounded-b text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-widest z-10 pointer-events-none">
               Markdown Input (type / for commands)
             </div>
             <CodeMirrorEditor
               ref={editorRef}
               value={markdown}
               theme={theme}
+              fontSize={fontSize}
+              showLineNumbers={showLineNumbers}
               onChange={(val) => updateActiveDoc({ content: val })}
               onCursorChange={setCursor}
               onScrollRatioChange={handleEditorScrollRatio}
@@ -543,7 +616,7 @@ const App: React.FC = () => {
 
         {viewMode !== 'editor' && (
           <section className="print-only-preview flex-1 flex flex-col bg-[var(--bg-panel)] relative min-w-0">
-            <div className="no-print absolute top-0 right-4 bg-[var(--bg-hover)] border border-t-0 border-[var(--border-color)] px-2 py-0.5 rounded-b text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-widest z-10 pointer-events-none">
+            <div className="hidden md:block no-print absolute top-0 right-4 bg-[var(--bg-hover)] border border-t-0 border-[var(--border-color)] px-2 py-0.5 rounded-b text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-widest z-10 pointer-events-none">
               Preview Output
             </div>
             <MarkdownPreview
@@ -580,6 +653,20 @@ const App: React.FC = () => {
       )}
 
       <CommandPalette isOpen={paletteOpen} onClose={() => setPaletteOpen(false)} actions={commandActions} />
+      <SettingsModal
+        isOpen={settingsOpen}
+        theme={theme}
+        fontSize={fontSize}
+        showLineNumbers={showLineNumbers}
+        syncScroll={syncScroll}
+        docCount={documents.length}
+        onClose={() => setSettingsOpen(false)}
+        onChangeTheme={setTheme}
+        onChangeFontSize={handleChangeFontSize}
+        onToggleLineNumbers={handleToggleLineNumbers}
+        onToggleSyncScroll={() => setSyncScroll((v) => !v)}
+        onRestoreWelcomeNote={handleRestoreWelcomeNote}
+      />
       <DriveConnectModal
         isOpen={driveModalOpen}
         connected={syncState.connected}
