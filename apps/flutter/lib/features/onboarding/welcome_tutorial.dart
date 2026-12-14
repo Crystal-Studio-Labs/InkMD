@@ -1,54 +1,19 @@
 import 'package:flutter/material.dart';
-
-class _OnboardingSlide {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String tip;
-
-  const _OnboardingSlide({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.tip,
-  });
-}
-
-const _slides = <_OnboardingSlide>[
-  _OnboardingSlide(
-    icon: Icons.edit_note_rounded,
-    title: 'Write Without Friction',
-    subtitle:
-        'Enjoy a distraction-free Modern Retro workspace with Retro Dark & Clean Light themes, multi-tab notes, and quick slash commands.',
-    tip: 'Tap the ⚡ Slash button or toolbar icons to insert blocks in one tap.',
-  ),
-  _OnboardingSlide(
-    icon: Icons.functions_rounded,
-    title: 'Full Markdown & LaTeX Math',
-    subtitle:
-        'Render GitHub-Flavored tables, interactive task checklists, syntax-highlighted code blocks, and KaTeX equations side by side.',
-    tip: 'Wrap equations in \$...\$ or \$\$...\$\$ for instant math rendering.',
-  ),
-  _OnboardingSlide(
-    icon: Icons.folder_special_rounded,
-    title: 'Local-First Vault',
-    subtitle:
-        'Every keystroke is saved locally first so you can write completely offline and open or export .md files anytime.',
-    tip: 'Open the left Drawer to manage notes or import .md files from disk.',
-  ),
-  _OnboardingSlide(
-    icon: Icons.cloud_done_rounded,
-    title: 'Private Google Drive Sync',
-    subtitle:
-        'Optionally connect Google Drive using least-privilege drive.file permissions—InkMD only touches its own InkMD/ folder.',
-    tip: 'Edited on two devices offline? Conflict copies preserve both drafts safely.',
-  ),
-];
+import '../../core/theme.dart';
 
 class WelcomeTutorialScreen extends StatefulWidget {
+  final InkThemeSpec themeSpec;
+  final String? workspacePath;
+  final Future<String?> Function() onChooseStorageFolder;
   final VoidCallback onFinish;
 
-  const WelcomeTutorialScreen({super.key, required this.onFinish});
+  const WelcomeTutorialScreen({
+    super.key,
+    required this.themeSpec,
+    required this.workspacePath,
+    required this.onChooseStorageFolder,
+    required this.onFinish,
+  });
 
   @override
   State<WelcomeTutorialScreen> createState() => _WelcomeTutorialScreenState();
@@ -56,7 +21,15 @@ class WelcomeTutorialScreen extends StatefulWidget {
 
 class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
   final PageController _pageController = PageController();
-  int _index = 0;
+  int _pageIndex = 0;
+  String? _selectedFolder;
+  bool _pickingFolder = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedFolder = widget.workspacePath;
+  }
 
   @override
   void dispose() {
@@ -64,179 +37,211 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
     super.dispose();
   }
 
+  Future<void> _grantOfflineFolder() async {
+    setState(() => _pickingFolder = true);
+    final chosen = await widget.onChooseStorageFolder();
+    if (!mounted) return;
+    setState(() {
+      _pickingFolder = false;
+      if (chosen != null) _selectedFolder = chosen;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isLast = _index == _slides.length - 1;
-    const accent = Color(0xFFF97316);
+    final t = widget.themeSpec;
+    final pages = [
+      (
+        icon: Icons.edit_note_rounded,
+        title: 'Modern Markdown Workspace',
+        description:
+            'Write cleanly with GFM tables, KaTeX math, multi-tab notes, slash commands, undo/redo, and 4 studio color themes.',
+        isStorageStep: false,
+      ),
+      (
+        icon: Icons.folder_copy_outlined,
+        title: 'Offline Storage Access',
+        description:
+            'Your notes live locally on your device first. Optionally choose a local folder so your .md files stay directly accessible offline.',
+        isStorageStep: true,
+      ),
+      (
+        icon: Icons.cloud_sync_outlined,
+        title: 'Optional Google Drive Sync',
+        description:
+            'Connect your Google Drive anytime from the top bar or Settings. InkMD uses least-privilege drive.file access for your InkMD/ folder only.',
+        isStorageStep: false,
+      ),
+    ];
+
+    final isLast = _pageIndex == pages.length - 1;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: t.background,
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-              child: Column(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Image.asset(
-                              'assets/images/inkmd_logo.png',
-                              width: 28,
-                              height: 28,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          const Text(
-                            'INKMD',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                              letterSpacing: 1.0,
-                            ),
-                          ),
-                        ],
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.asset('assets/images/inkmd_logo.png', width: 28, height: 28),
                       ),
-                      TextButton(
-                        onPressed: widget.onFinish,
-                        child: const Text(
-                          'Skip',
-                          style: TextStyle(color: Color(0xFFA3A3A3)),
-                        ),
-                      ),
+                      const SizedBox(width: 8),
+                      Text('INK', style: TextStyle(color: t.heading, fontWeight: FontWeight.w800)),
+                      Text('MD', style: TextStyle(color: t.accent, fontWeight: FontWeight.w800)),
                     ],
                   ),
-                  Expanded(
-                    child: PageView.builder(
-                      controller: _pageController,
-                      itemCount: _slides.length,
-                      onPageChanged: (i) => setState(() => _index = i),
-                      itemBuilder: (_, i) {
-                        final slide = _slides[i];
-                        return Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              width: 88,
-                              height: 88,
-                              decoration: BoxDecoration(
-                                color: accent.withAlpha(28),
-                                borderRadius: BorderRadius.circular(22),
-                                border: Border.all(color: accent.withAlpha(110)),
-                              ),
-                              child: Icon(slide.icon, size: 42, color: accent),
-                            ),
-                            const SizedBox(height: 28),
-                            Text(
-                              slide.title,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            Text(
-                              slide.subtitle,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                height: 1.6,
-                                color: Color(0xFFD4D4D4),
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF1A1A1A),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0xFF333333)),
-                              ),
-                              child: Text(
-                                slide.tip,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontFamily: 'monospace',
-                                  fontSize: 12,
-                                  color: Color(0xFFFB923C),
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      for (var i = 0; i < _slides.length; i++)
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          width: i == _index ? 22 : 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: i == _index ? accent : const Color(0xFF333333),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: accent,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onPressed: () {
-                        if (isLast) {
-                          widget.onFinish();
-                        } else {
-                          _pageController.nextPage(
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeOut,
-                          );
-                        }
-                      },
-                      child: Text(
-                        isLast ? 'Start Writing' : 'Next',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Crystal Studio Labs',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF737373),
-                      fontFamily: 'monospace',
-                    ),
+                  TextButton(
+                    onPressed: widget.onFinish,
+                    child: Text('Skip', style: TextStyle(color: t.textMuted)),
                   ),
                 ],
               ),
-            ),
+              Expanded(
+                child: PageView.builder(
+                  controller: _pageController,
+                  itemCount: pages.length,
+                  onPageChanged: (idx) => setState(() => _pageIndex = idx),
+                  itemBuilder: (_, idx) {
+                    final item = pages[idx];
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 440),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 72,
+                              height: 72,
+                              decoration: BoxDecoration(
+                                color: t.surface,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: t.border),
+                              ),
+                              child: Icon(item.icon, size: 34, color: t.accent),
+                            ),
+                            const SizedBox(height: 24),
+                            Text(
+                              item.title,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: t.heading,
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              item.description,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: t.textSecondary,
+                                fontSize: 14,
+                                height: 1.6,
+                              ),
+                            ),
+                            if (item.isStorageStep) ...[
+                              const SizedBox(height: 22),
+                              OutlinedButton.icon(
+                                onPressed: _pickingFolder ? null : _grantOfflineFolder,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: t.accent,
+                                  side: BorderSide(color: t.border),
+                                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                                ),
+                                icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+                                label: Text(
+                                  _pickingFolder ? 'Selecting...' : 'Choose Offline Notes Folder',
+                                  style: const TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                              if (_selectedFolder != null) ...[
+                                const SizedBox(height: 10),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: t.surface,
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(color: t.border),
+                                  ),
+                                  child: Text(
+                                    _selectedFolder!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: t.textMuted,
+                                      fontFamily: 'monospace',
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(
+                  pages.length,
+                  (i) => AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    width: i == _pageIndex ? 22 : 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: i == _pageIndex ? t.accent : t.border,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: 260,
+                height: 46,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: t.accent,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: () {
+                    if (isLast) {
+                      widget.onFinish();
+                    } else {
+                      _pageController.nextPage(
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                      );
+                    }
+                  },
+                  child: Text(
+                    isLast ? 'Open InkMD' : 'Continue',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Developed By Crystal Studio Labs',
+                style: TextStyle(
+                  color: t.textMuted,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
           ),
         ),
       ),

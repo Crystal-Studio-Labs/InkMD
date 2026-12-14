@@ -10,33 +10,42 @@ import '../features/editor/slash_menu.dart';
 import '../features/onboarding/splash_screen.dart';
 import '../features/onboarding/welcome_tutorial.dart';
 import '../features/preview/markdown_preview.dart';
+import '../features/settings/settings_screen.dart';
 import '../features/sync/drive_connect_dialog.dart';
 import '../features/sync/google_drive_sync.dart';
 import '../features/vault/ink_document.dart';
+import '../features/vault/local_vault_service.dart';
 
 enum FlutterViewMode { split, editor, preview }
 enum _AppStage { splash, tutorial, workspace }
 
 class InkMdApp extends StatefulWidget {
   final bool skipSplash;
+  final LocalVaultService? vaultService;
 
-  const InkMdApp({super.key, this.skipSplash = false});
+  const InkMdApp({super.key, this.skipSplash = false, this.vaultService});
 
   @override
   State<InkMdApp> createState() => _InkMdAppState();
 }
 
 class _InkMdAppState extends State<InkMdApp> {
-  static const _themeKey = 'inkmd_theme_mode';
+  static const _themeKey = 'inkmd_color_theme';
+  static const _fontSizeKey = 'inkmd_font_size';
   static const _onboardingKey = 'inkmd_onboarding_done';
 
-  ThemeMode _themeMode = ThemeMode.dark;
+  late final LocalVaultService _vaultService;
+
+  InkColorTheme _colorTheme = InkMdThemes.defaultTheme;
+  double _fontSize = 14.0;
+  String? _workspacePath;
   _AppStage _stage = _AppStage.splash;
   bool _onboardingDone = false;
 
   @override
   void initState() {
     super.initState();
+    _vaultService = widget.vaultService ?? const LocalVaultService();
     if (widget.skipSplash) {
       _stage = _AppStage.workspace;
     }
@@ -45,20 +54,46 @@ class _InkMdAppState extends State<InkMdApp> {
 
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedTheme = prefs.getString(_themeKey);
+    final savedThemeKey = prefs.getString(_themeKey);
+    final savedFontSize = prefs.getDouble(_fontSizeKey);
     final done = prefs.getBool(_onboardingKey) ?? false;
+    await _vaultService.ensureDefaultVaultDirectory();
+    final path = await _vaultService.getWorkspaceDirectoryPath();
     if (!mounted) return;
     setState(() {
-      if (savedTheme == 'light') _themeMode = ThemeMode.light;
+      _colorTheme = InkMdThemes.fromKey(savedThemeKey);
+      if (savedFontSize != null && savedFontSize >= 12 && savedFontSize <= 20) {
+        _fontSize = savedFontSize;
+      }
+      _workspacePath = path;
       _onboardingDone = done;
     });
   }
 
-  Future<void> _toggleTheme() async {
-    final next = _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
-    setState(() => _themeMode = next);
+  Future<void> _changeColorTheme(InkColorTheme next) async {
+    setState(() => _colorTheme = next);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_themeKey, next == ThemeMode.light ? 'light' : 'dark');
+    await prefs.setString(_themeKey, InkMdThemes.specOf(next).key);
+  }
+
+  Future<void> _cycleColorTheme() async {
+    final idx = InkColorTheme.values.indexOf(_colorTheme);
+    final next = InkColorTheme.values[(idx + 1) % InkColorTheme.values.length];
+    await _changeColorTheme(next);
+  }
+
+  Future<void> _changeFontSize(double size) async {
+    setState(() => _fontSize = size);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_fontSizeKey, size);
+  }
+
+  Future<String?> _chooseStorageFolder() async {
+    final picked = await _vaultService.pickAndAuthorizeWorkspaceDirectory();
+    if (picked != null && mounted) {
+      setState(() => _workspacePath = picked);
+    }
+    return picked;
   }
 
   Future<void> _finishTutorial() async {
@@ -74,9 +109,11 @@ class _InkMdAppState extends State<InkMdApp> {
 
   @override
   Widget build(BuildContext context) {
+    final activeSpec = InkMdThemes.specOf(_colorTheme);
     Widget home;
     if (_stage == _AppStage.splash) {
       home = SplashScreen(
+        themeSpec: activeSpec,
         onComplete: () {
           if (!mounted) return;
           setState(() {
@@ -85,11 +122,22 @@ class _InkMdAppState extends State<InkMdApp> {
         },
       );
     } else if (_stage == _AppStage.tutorial) {
-      home = WelcomeTutorialScreen(onFinish: _finishTutorial);
+      home = WelcomeTutorialScreen(
+        themeSpec: activeSpec,
+        workspacePath: _workspacePath,
+        onChooseStorageFolder: _chooseStorageFolder,
+        onFinish: _finishTutorial,
+      );
     } else {
       home = EditorScreen(
-        isDark: _themeMode == ThemeMode.dark,
-        onToggleTheme: _toggleTheme,
+        activeTheme: _colorTheme,
+        fontSize: _fontSize,
+        workspacePath: _workspacePath,
+        vaultService: _vaultService,
+        onChangeTheme: _changeColorTheme,
+        onCycleTheme: _cycleColorTheme,
+        onChangeFontSize: _changeFontSize,
+        onChooseStorageFolder: _chooseStorageFolder,
         onReplayTutorial: () => setState(() => _stage = _AppStage.tutorial),
       );
     }
@@ -97,23 +145,33 @@ class _InkMdAppState extends State<InkMdApp> {
     return MaterialApp(
       title: 'InkMD — Crystal Studio Labs',
       debugShowCheckedModeBanner: false,
-      themeMode: _themeMode,
-      theme: InkMdThemes.cleanLight,
-      darkTheme: InkMdThemes.retroDark,
+      theme: activeSpec.toThemeData(),
       home: home,
     );
   }
 }
 
 class EditorScreen extends StatefulWidget {
-  final bool isDark;
-  final VoidCallback onToggleTheme;
+  final InkColorTheme activeTheme;
+  final double fontSize;
+  final String? workspacePath;
+  final LocalVaultService vaultService;
+  final ValueChanged<InkColorTheme> onChangeTheme;
+  final VoidCallback onCycleTheme;
+  final ValueChanged<double> onChangeFontSize;
+  final Future<String?> Function() onChooseStorageFolder;
   final VoidCallback onReplayTutorial;
 
   const EditorScreen({
     super.key,
-    required this.isDark,
-    required this.onToggleTheme,
+    required this.activeTheme,
+    required this.fontSize,
+    required this.workspacePath,
+    required this.vaultService,
+    required this.onChangeTheme,
+    required this.onCycleTheme,
+    required this.onChangeFontSize,
+    required this.onChooseStorageFolder,
     required this.onReplayTutorial,
   });
 
@@ -126,6 +184,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   final TextEditingController _controller = TextEditingController();
   final TextEditingController _titleController = TextEditingController();
+  final UndoHistoryController _undoController = UndoHistoryController();
   final GoogleDriveSyncService _driveService = GoogleDriveSyncService();
 
   List<InkDocument> _documents = [];
@@ -136,20 +195,49 @@ class _EditorScreenState extends State<EditorScreen> {
   FlutterViewMode _viewMode = FlutterViewMode.split;
   bool _syncing = false;
   String? _statusMessage;
+  int _cursorLine = 1;
+  int _cursorCol = 1;
+  int _wordCount = 0;
   Timer? _debounceTimer;
 
   @override
   void initState() {
     super.initState();
+    _controller.addListener(_onCursorOrSelectionChanged);
     _loadVault();
   }
 
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _controller.removeListener(_onCursorOrSelectionChanged);
     _controller.dispose();
     _titleController.dispose();
+    _undoController.dispose();
     super.dispose();
+  }
+
+  void _onCursorOrSelectionChanged() {
+    final text = _controller.text;
+    final offset = _controller.selection.baseOffset;
+    int nextLine = 1;
+    int nextCol = 1;
+    if (offset >= 0 && offset <= text.length) {
+      final before = text.substring(0, offset);
+      final parts = before.split('\n');
+      nextLine = parts.length;
+      nextCol = parts.last.length + 1;
+    } else {
+      nextLine = text.isEmpty ? 1 : text.split('\n').length;
+    }
+    final nextWords = text.trim().isEmpty ? 0 : text.trim().split(RegExp(r'\s+')).length;
+    if (nextLine != _cursorLine || nextCol != _cursorCol || nextWords != _wordCount) {
+      setState(() {
+        _cursorLine = nextLine;
+        _cursorCol = nextCol;
+        _wordCount = nextWords;
+      });
+    }
   }
 
   Future<void> _loadVault() async {
@@ -169,14 +257,14 @@ class _EditorScreenState extends State<EditorScreen> {
       id: 'doc-initial',
       title: 'untitled',
       content:
-          '# InkMD Editor\n\nModern Retro Markdown editor by **Crystal Studio Labs**.\n\n'
-          '## Features\n- **Multi-Tab** local vault\n- **KaTeX Math**: \$E = mc^2\$\n'
+          '# InkMD Editor\n\nModern Markdown editor developed by **Crystal Studio Labs**.\n\n'
+          '## Features\n- **Multi-Tab** offline vault\n- **KaTeX Math**: \$E = mc^2\$\n'
           '- **Google Drive** two-way sync\n\n```dart\nvoid main() => print("InkMD");\n```\n',
       createdAt: DateTime.now().toUtc(),
       updatedAt: DateTime.now().toUtc(),
     );
     _setDocuments([starter], starter.id);
-    await _persistVault();
+    await _persistVault(activeDoc: starter);
   }
 
   void _setDocuments(List<InkDocument> docs, String activeId) {
@@ -190,40 +278,50 @@ class _EditorScreenState extends State<EditorScreen> {
       _controller.text = active.content;
       _debouncedPreview = active.content;
       _titleController.text = active.title;
+      _wordCount = active.content.trim().isEmpty
+          ? 0
+          : active.content.trim().split(RegExp(r'\s+')).length;
+      _cursorLine = 1;
+      _cursorCol = 1;
     });
   }
 
-  Future<void> _persistVault() async {
+  Future<void> _persistVault({InkDocument? activeDoc}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _vaultPrefsKey,
       jsonEncode(_documents.map((d) => d.toJson()).toList()),
     );
+    if (activeDoc != null) {
+      await widget.vaultService.saveDocumentFile(activeDoc);
+    }
   }
 
   void _updateActiveContent(String content) {
-    _documents = _documents
-        .map((d) => d.id == _activeDocId
-            ? d.copyWith(content: content, updatedAt: DateTime.now().toUtc())
-            : d)
-        .toList();
+    InkDocument? updatedDoc;
+    _documents = _documents.map((d) {
+      if (d.id != _activeDocId) return d;
+      updatedDoc = d.copyWith(content: content, updatedAt: DateTime.now().toUtc());
+      return updatedDoc!;
+    }).toList();
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 120), () {
+    _debounceTimer = Timer(const Duration(milliseconds: 140), () {
       if (!mounted) return;
       setState(() => _debouncedPreview = content);
-      _persistVault();
+      _persistVault(activeDoc: updatedDoc);
     });
   }
 
   void _updateActiveTitle(String title) {
+    InkDocument? updatedDoc;
     setState(() {
-      _documents = _documents
-          .map((d) => d.id == _activeDocId
-              ? d.copyWith(title: title, updatedAt: DateTime.now().toUtc())
-              : d)
-          .toList();
+      _documents = _documents.map((d) {
+        if (d.id != _activeDocId) return d;
+        updatedDoc = d.copyWith(title: title, updatedAt: DateTime.now().toUtc());
+        return updatedDoc!;
+      }).toList();
     });
-    _persistVault();
+    _persistVault(activeDoc: updatedDoc);
   }
 
   void _insertSyntax(String prefix, [String suffix = '', String placeholder = 'text']) {
@@ -254,87 +352,60 @@ class _EditorScreenState extends State<EditorScreen> {
       updatedAt: DateTime.now().toUtc(),
     );
     _setDocuments([doc, ..._documents], doc.id);
-    _persistVault();
+    _persistVault(activeDoc: doc);
   }
 
-  Future<void> _openLocalFile() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['md', 'markdown', 'txt'],
-    );
-    final path = result?.files.single.path;
-    if (path == null) return;
-    final content = await File(path).readAsString();
-    final title = sanitizeDriveFilename(result!.files.single.name);
-    final newDoc = InkDocument(
-      id: 'local-${DateTime.now().microsecondsSinceEpoch}',
-      title: title,
-      content: content,
-      createdAt: DateTime.now().toUtc(),
-      updatedAt: DateTime.now().toUtc(),
-    );
-    _setDocuments([newDoc, ..._documents], newDoc.id);
-    await _persistVault();
-  }
-
-  Future<void> _saveLocalFile() async {
-    final fileName = sanitizeDriveFilename(_titleController.text);
-    final outputPath = await FilePicker.platform.saveFile(
-      dialogTitle: 'Export Markdown',
-      fileName: '$fileName.md',
-    );
-    if (outputPath != null) {
-      await File(outputPath).writeAsString(_controller.text);
-      setState(() => _statusMessage = 'Exported $fileName.md');
-    }
-  }
-
-  Future<void> _openDriveModal() {
-    return showDriveConnectDialog(
+  Future<void> _confirmAndDeleteDoc(InkDocument doc) async {
+    final confirmed = await showDialog<bool>(
       context: context,
-      driveService: _driveService,
-      lastStatusMessage: _statusMessage,
-      onSyncPressed: _syncDrive,
-      onDisconnectPressed: () async {
-        await _driveService.signOut();
-        if (mounted) {
-          setState(() => _statusMessage = 'Disconnected Google Drive');
-        }
-      },
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Note'),
+        content: Text('Delete "${doc.title.isEmpty ? 'untitled' : doc.title}.md" permanently?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626), foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
     );
-  }
+    if (confirmed != true || !mounted) return;
 
-  Future<void> _syncDrive() async {
-    try {
-      setState(() {
-        _syncing = true;
-        _statusMessage = 'Connecting to Google Drive...';
-      });
-      final api = await _driveService.authenticate();
-      if (api == null) {
-        setState(() {
-          _syncing = false;
-          _statusMessage = 'Sign-in cancelled';
-        });
-        return;
+    final remaining = _documents.where((d) => d.id != doc.id).toList();
+    if (remaining.isEmpty) {
+      final fallback = InkDocument(
+        id: 'doc-${DateTime.now().microsecondsSinceEpoch}',
+        title: 'untitled',
+        content: '# Untitled\n\n',
+        createdAt: DateTime.now().toUtc(),
+        updatedAt: DateTime.now().toUtc(),
+      );
+      _openTabIds = [fallback.id];
+      _setDocuments([fallback], fallback.id);
+      await widget.vaultService.deleteDocumentFile(doc);
+      await _persistVault(activeDoc: fallback);
+      if (mounted) {
+        setState(() => _statusMessage = 'Deleted ${doc.title}.md');
       }
-      final result = await _driveService.runTwoWaySync(api, _documents);
-      _setDocuments(result.documents, _activeDocId);
-      await _persistVault();
-      setState(() {
-        _syncing = false;
-        _statusMessage = result.summary;
-      });
-    } catch (e) {
-      setState(() {
-        _syncing = false;
-        _statusMessage = 'Sync error: $e';
-      });
+      return;
+    }
+
+    _openTabIds.remove(doc.id);
+    final nextActiveId = doc.id == _activeDocId
+        ? (_openTabIds.isNotEmpty ? _openTabIds.last : remaining.first.id)
+        : _activeDocId;
+    _setDocuments(remaining, nextActiveId);
+    await widget.vaultService.deleteDocumentFile(doc);
+    await _persistVault();
+    if (mounted) {
+      setState(() => _statusMessage = 'Deleted ${doc.title}.md');
     }
   }
 
-  Future<void> _showMobileRenameDialog() async {
-    final renameCtrl = TextEditingController(text: _titleController.text);
+  Future<void> _renameSpecificDoc(InkDocument doc) async {
+    final renameCtrl = TextEditingController(text: doc.title);
     final updated = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -355,18 +426,158 @@ class _EditorScreenState extends State<EditorScreen> {
     );
     renameCtrl.dispose();
     if (updated != null && updated.trim().isNotEmpty) {
-      _titleController.text = updated.trim();
-      _updateActiveTitle(updated.trim());
+      final clean = sanitizeDriveFilename(updated.trim());
+      await widget.vaultService.deleteDocumentFile(doc);
+      final renamed = doc.copyWith(title: clean, updatedAt: DateTime.now().toUtc());
+      setState(() {
+        _documents = _documents.map((d) => d.id == doc.id ? renamed : d).toList();
+        if (doc.id == _activeDocId) {
+          _titleController.text = clean;
+        }
+      });
+      await _persistVault(activeDoc: renamed);
     }
   }
 
-  Widget _buildToolbarItems(Color primary) {
+  Future<void> _openLocalFile() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['md', 'markdown', 'txt'],
+    );
+    final path = result?.files.single.path;
+    if (path == null) return;
+    final content = await File(path).readAsString();
+    final title = sanitizeDriveFilename(result!.files.single.name);
+    final newDoc = InkDocument(
+      id: 'local-${DateTime.now().microsecondsSinceEpoch}',
+      title: title,
+      content: content,
+      createdAt: DateTime.now().toUtc(),
+      updatedAt: DateTime.now().toUtc(),
+    );
+    _setDocuments([newDoc, ..._documents], newDoc.id);
+    await _persistVault(activeDoc: newDoc);
+  }
+
+  Future<void> _saveLocalFile() async {
+    final fileName = sanitizeDriveFilename(_titleController.text);
+    final outputPath = await FilePicker.platform.saveFile(
+      dialogTitle: 'Export Markdown',
+      fileName: '$fileName.md',
+    );
+    if (outputPath != null) {
+      await File(outputPath).writeAsString(_controller.text);
+      if (mounted) {
+        setState(() => _statusMessage = 'Exported $fileName.md');
+      }
+    }
+  }
+
+  Future<void> _openDriveModal() {
+    return showDriveConnectDialog(
+      context: context,
+      driveService: _driveService,
+      lastStatusMessage: _statusMessage,
+      onSyncPressed: _syncDrive,
+      onDisconnectPressed: () async {
+        await _driveService.signOut();
+        if (mounted) {
+          setState(() => _statusMessage = 'Disconnected Google Drive');
+        }
+      },
+    );
+  }
+
+  void _openSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(
+          activeTheme: widget.activeTheme,
+          fontSize: widget.fontSize,
+          workspacePath: widget.workspacePath,
+          docCount: _documents.length,
+          driveConnected: _driveService.isConnected,
+          driveEmail: _driveService.connectedEmail,
+          onChangeTheme: widget.onChangeTheme,
+          onChangeFontSize: widget.onChangeFontSize,
+          onChooseStorageFolder: () async {
+            final chosen = await widget.onChooseStorageFolder();
+            if (chosen != null) {
+              await widget.vaultService.syncDocumentsToDisk(_documents);
+              if (mounted) {
+                setState(() => _statusMessage = 'Offline vault set to $chosen');
+              }
+            }
+          },
+          onOpenDriveSync: _openDriveModal,
+          onReplayTutorial: widget.onReplayTutorial,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _syncDrive() async {
+    try {
+      setState(() {
+        _syncing = true;
+        _statusMessage = 'Connecting to Google Drive...';
+      });
+      final api = await _driveService.authenticate();
+      if (api == null) {
+        setState(() {
+          _syncing = false;
+          _statusMessage = 'Sign-in cancelled';
+        });
+        return;
+      }
+      final result = await _driveService.runTwoWaySync(api, _documents);
+      _setDocuments(result.documents, _activeDocId);
+      await _persistVault();
+      await widget.vaultService.syncDocumentsToDisk(result.documents);
+      if (!mounted) return;
+      setState(() {
+        _syncing = false;
+        _statusMessage = result.summary;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _syncing = false;
+        _statusMessage = 'Sync error: $e';
+      });
+    }
+  }
+
+  Future<void> _showMobileRenameDialog() async {
+    final activeDoc = _documents.firstWhere((d) => d.id == _activeDocId, orElse: () => _documents.first);
+    await _renameSpecificDoc(activeDoc);
+  }
+
+  Widget _buildToolbarItems(InkThemeSpec spec) {
     return ListView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       children: [
+        ValueListenableBuilder<UndoHistoryValue>(
+          valueListenable: _undoController,
+          builder: (_, value, __) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.undo, size: 18),
+                tooltip: 'Undo',
+                onPressed: value.canUndo ? _undoController.undo : null,
+              ),
+              IconButton(
+                icon: const Icon(Icons.redo, size: 18),
+                tooltip: 'Redo',
+                onPressed: value.canRedo ? _undoController.redo : null,
+              ),
+            ],
+          ),
+        ),
         IconButton(
-          icon: Icon(Icons.bolt, size: 19, color: primary),
+          icon: Icon(Icons.bolt, size: 19, color: spec.accent),
           tooltip: 'Slash Commands',
           onPressed: () async {
             final snippet = await showSlashMenuSheet(context);
@@ -388,29 +599,29 @@ class _EditorScreenState extends State<EditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final spec = InkMdThemes.specOf(widget.activeTheme);
     final screenWidth = MediaQuery.of(context).size.width;
     final isWide = screenWidth >= 768;
     final isCompactMobile = screenWidth < 600;
-    final primary = Theme.of(context).colorScheme.primary;
-    final surface = Theme.of(context).colorScheme.surface;
-    final text = _controller.text;
-    final words = text.trim().isEmpty ? 0 : text.trim().split(RegExp(r'\s+')).length;
-    final lines = text.split('\n').length;
 
     final effectiveMode = !isWide && _viewMode == FlutterViewMode.split
         ? FlutterViewMode.editor
         : _viewMode;
+    final activeDoc = _documents.isNotEmpty
+        ? _documents.firstWhere((d) => d.id == _activeDocId, orElse: () => _documents.first)
+        : null;
 
     return Scaffold(
       drawer: Drawer(
+        backgroundColor: spec.surface,
         child: SafeArea(
           child: Column(
             children: [
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: surface,
-                  border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
+                  color: spec.background,
+                  border: Border(bottom: BorderSide(color: spec.border)),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -422,11 +633,15 @@ class _EditorScreenState extends State<EditorScreen> {
                           child: Image.asset('assets/images/inkmd_logo.png', width: 26, height: 26),
                         ),
                         const SizedBox(width: 10),
-                        Text('INKMD VAULT', style: TextStyle(fontWeight: FontWeight.bold, color: primary)),
+                        Text(
+                          'VAULT (${_documents.length})',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: spec.heading),
+                        ),
                       ],
                     ),
                     IconButton(
-                      icon: Icon(Icons.add, color: primary),
+                      icon: Icon(Icons.add, color: spec.accent),
+                      tooltip: 'New Note',
                       onPressed: () {
                         _createNewDoc();
                         Navigator.pop(context);
@@ -443,8 +658,37 @@ class _EditorScreenState extends State<EditorScreen> {
                     final active = doc.id == _activeDocId;
                     return ListTile(
                       selected: active,
-                      leading: Icon(Icons.description_outlined, size: 18, color: active ? primary : Colors.grey),
-                      title: Text('${doc.title}.md', style: const TextStyle(fontSize: 13)),
+                      selectedTileColor: spec.hover,
+                      leading: Icon(
+                        Icons.description_outlined,
+                        size: 18,
+                        color: active ? spec.accent : spec.textMuted,
+                      ),
+                      title: Text(
+                        '${doc.title.isEmpty ? 'untitled' : doc.title}.md',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: active ? FontWeight.w600 : FontWeight.normal,
+                          color: active ? spec.heading : spec.textPrimary,
+                        ),
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: Icon(Icons.edit_outlined, size: 16, color: spec.textMuted),
+                            tooltip: 'Rename',
+                            onPressed: () => _renameSpecificDoc(doc),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, size: 17, color: Color(0xFFDC2626)),
+                            tooltip: 'Delete Note',
+                            onPressed: () => _confirmAndDeleteDoc(doc),
+                          ),
+                        ],
+                      ),
                       onTap: () {
                         _setDocuments(_documents, doc.id);
                         Navigator.pop(context);
@@ -453,10 +697,18 @@ class _EditorScreenState extends State<EditorScreen> {
                   },
                 ),
               ),
-              Divider(height: 1, color: Theme.of(context).dividerColor),
+              Divider(height: 1, color: spec.border),
               ListTile(
-                leading: const Icon(Icons.help_outline, size: 18),
-                title: const Text('Welcome Tutorial', style: TextStyle(fontSize: 13)),
+                leading: Icon(Icons.settings_outlined, size: 18, color: spec.textSecondary),
+                title: Text('Settings & About', style: TextStyle(fontSize: 13, color: spec.textPrimary)),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openSettings();
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.help_outline, size: 18, color: spec.textSecondary),
+                title: Text('Welcome Tutorial', style: TextStyle(fontSize: 13, color: spec.textPrimary)),
                 onTap: () {
                   Navigator.pop(context);
                   widget.onReplayTutorial();
@@ -467,7 +719,7 @@ class _EditorScreenState extends State<EditorScreen> {
         ),
       ),
       appBar: AppBar(
-        backgroundColor: surface,
+        backgroundColor: spec.surface,
         surfaceTintColor: Colors.transparent,
         bottom: isCompactMobile
             ? null
@@ -476,13 +728,13 @@ class _EditorScreenState extends State<EditorScreen> {
                 child: Container(
                   height: 44,
                   decoration: BoxDecoration(
-                    color: surface,
+                    color: spec.surface,
                     border: Border(
-                      top: BorderSide(color: Theme.of(context).dividerColor),
-                      bottom: BorderSide(color: Theme.of(context).dividerColor),
+                      top: BorderSide(color: spec.border),
+                      bottom: BorderSide(color: spec.border),
                     ),
                   ),
-                  child: _buildToolbarItems(primary),
+                  child: _buildToolbarItems(spec),
                 ),
               ),
         title: Row(
@@ -492,8 +744,8 @@ class _EditorScreenState extends State<EditorScreen> {
               child: Image.asset('assets/images/inkmd_logo.png', width: 24, height: 24),
             ),
             const SizedBox(width: 8),
-            const Text('INK', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-            Text('MD', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: primary)),
+            Text('INK', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: spec.heading)),
+            Text('MD', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: spec.accent)),
             const SizedBox(width: 10),
             if (isCompactMobile)
               Flexible(
@@ -503,14 +755,14 @@ class _EditorScreenState extends State<EditorScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).scaffoldBackgroundColor,
+                      color: spec.background,
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: Theme.of(context).dividerColor),
+                      border: Border.all(color: spec.border),
                     ),
                     child: Text(
                       '${_titleController.text}.md',
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                      style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: spec.textPrimary),
                     ),
                   ),
                 ),
@@ -520,13 +772,13 @@ class _EditorScreenState extends State<EditorScreen> {
                 child: TextField(
                   controller: _titleController,
                   onChanged: _updateActiveTitle,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                  style: TextStyle(fontFamily: 'monospace', fontSize: 13, color: spec.textPrimary),
                   decoration: InputDecoration(
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     filled: true,
-                    fillColor: Theme.of(context).scaffoldBackgroundColor,
-                    border: OutlineInputBorder(borderSide: BorderSide(color: Theme.of(context).dividerColor)),
+                    fillColor: spec.background,
+                    border: OutlineInputBorder(borderSide: BorderSide(color: spec.border)),
                     suffixText: '.md',
                   ),
                 ),
@@ -558,20 +810,25 @@ class _EditorScreenState extends State<EditorScreen> {
           ),
           IconButton(
             icon: _syncing
-                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: primary))
+                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: spec.accent))
                 : Icon(
                     _driveService.isConnected ? Icons.cloud_done_outlined : Icons.cloud_sync_outlined,
                     size: 20,
-                    color: _driveService.isConnected ? primary : null,
+                    color: _driveService.isConnected ? spec.accent : null,
                   ),
             onPressed: _syncing ? null : _openDriveModal,
             tooltip: 'Google Drive Sync',
           ),
           if (!isCompactMobile) ...[
             IconButton(
-              icon: Icon(widget.isDark ? Icons.light_mode : Icons.dark_mode, size: 19),
-              onPressed: widget.onToggleTheme,
-              tooltip: 'Toggle Theme',
+              icon: const Icon(Icons.palette_outlined, size: 19),
+              onPressed: widget.onCycleTheme,
+              tooltip: 'Theme: ${spec.label}',
+            ),
+            IconButton(
+              icon: const Icon(Icons.settings_outlined, size: 19),
+              onPressed: _openSettings,
+              tooltip: 'Settings & About',
             ),
             IconButton(icon: const Icon(Icons.folder_open, size: 20), onPressed: _openLocalFile, tooltip: 'Open .md'),
             IconButton(
@@ -583,7 +840,7 @@ class _EditorScreenState extends State<EditorScreen> {
               padding: const EdgeInsets.only(right: 8),
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
-                  backgroundColor: primary,
+                  backgroundColor: spec.accent,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                 ),
@@ -596,19 +853,21 @@ class _EditorScreenState extends State<EditorScreen> {
             PopupMenuButton<String>(
               onSelected: (value) {
                 if (value == 'new') _createNewDoc();
+                if (value == 'delete' && activeDoc != null) _confirmAndDeleteDoc(activeDoc);
                 if (value == 'open') _openLocalFile();
                 if (value == 'export') _saveLocalFile();
                 if (value == 'copy') Clipboard.setData(ClipboardData(text: _controller.text));
-                if (value == 'theme') widget.onToggleTheme();
-                if (value == 'tutorial') widget.onReplayTutorial();
+                if (value == 'theme') widget.onCycleTheme();
+                if (value == 'settings') _openSettings();
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'new', child: Text('New Note')),
+                const PopupMenuItem(value: 'delete', child: Text('Delete Current Note')),
                 const PopupMenuItem(value: 'open', child: Text('Open .md File')),
                 const PopupMenuItem(value: 'export', child: Text('Export .md')),
                 const PopupMenuItem(value: 'copy', child: Text('Copy Markdown')),
-                PopupMenuItem(value: 'theme', child: Text(widget.isDark ? 'Clean Light Theme' : 'Retro Dark Theme')),
-                const PopupMenuItem(value: 'tutorial', child: Text('Replay Tutorial')),
+                PopupMenuItem(value: 'theme', child: Text('Cycle Theme (${spec.label})')),
+                const PopupMenuItem(value: 'settings', child: Text('Settings & About')),
               ],
             ),
         ],
@@ -619,8 +878,8 @@ class _EditorScreenState extends State<EditorScreen> {
             Container(
               height: 36,
               decoration: BoxDecoration(
-                color: Theme.of(context).scaffoldBackgroundColor,
-                border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
+                color: spec.background,
+                border: Border(bottom: BorderSide(color: spec.border)),
               ),
               child: ListView(
                 scrollDirection: Axis.horizontal,
@@ -634,17 +893,20 @@ class _EditorScreenState extends State<EditorScreen> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           decoration: BoxDecoration(
-                            color: doc.id == _activeDocId ? surface : Colors.transparent,
+                            color: doc.id == _activeDocId ? spec.surface : Colors.transparent,
                             border: Border(
                               bottom: BorderSide(
-                                color: doc.id == _activeDocId ? primary : Colors.transparent,
+                                color: doc.id == _activeDocId ? spec.accent : Colors.transparent,
                                 width: 2,
                               ),
                             ),
                           ),
                           child: Row(
                             children: [
-                              Text('${doc.title}.md', style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                              Text(
+                                '${doc.title.isEmpty ? 'untitled' : doc.title}.md',
+                                style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: spec.textPrimary),
+                              ),
                               if (_openTabIds.length > 1) ...[
                                 const SizedBox(width: 6),
                                 GestureDetector(
@@ -656,7 +918,7 @@ class _EditorScreenState extends State<EditorScreen> {
                                       }
                                     });
                                   },
-                                  child: const Icon(Icons.close, size: 13),
+                                  child: Icon(Icons.close, size: 13, color: spec.textMuted),
                                 ),
                               ],
                             ],
@@ -675,7 +937,7 @@ class _EditorScreenState extends State<EditorScreen> {
                       final leftW = (totalW * _splitRatio).clamp(240.0, totalW - 240.0);
                       return Row(
                         children: [
-                          SizedBox(width: leftW, child: _buildEditor(primary)),
+                          SizedBox(width: leftW, child: _buildEditor(spec)),
                           MouseRegion(
                             cursor: SystemMouseCursors.resizeColumn,
                             child: GestureDetector(
@@ -685,15 +947,15 @@ class _EditorScreenState extends State<EditorScreen> {
                                   _splitRatio = ((leftW + details.delta.dx) / totalW).clamp(0.25, 0.75);
                                 });
                               },
-                              child: Container(
-                                width: 6,
-                                color: Theme.of(context).dividerColor,
-                              ),
+                              child: Container(width: 6, color: spec.border),
                             ),
                           ),
                           Expanded(
                             child: RepaintBoundary(
-                              child: RetroMarkdownPreview(data: _debouncedPreview),
+                              child: InkMarkdownPreview(
+                                data: _debouncedPreview,
+                                baseFontSize: widget.fontSize + 1,
+                              ),
                             ),
                           ),
                         ],
@@ -702,18 +964,21 @@ class _EditorScreenState extends State<EditorScreen> {
                   )
                 : (effectiveMode == FlutterViewMode.preview
                     ? RepaintBoundary(
-                        child: RetroMarkdownPreview(data: _debouncedPreview),
+                        child: InkMarkdownPreview(
+                          data: _debouncedPreview,
+                          baseFontSize: widget.fontSize + 1,
+                        ),
                       )
-                    : _buildEditor(primary)),
+                    : _buildEditor(spec)),
           ),
           if (isCompactMobile && effectiveMode == FlutterViewMode.editor)
             Container(
               height: 44,
               decoration: BoxDecoration(
-                color: surface,
-                border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
+                color: spec.surface,
+                border: Border(top: BorderSide(color: spec.border)),
               ),
-              child: _buildToolbarItems(primary),
+              child: _buildToolbarItems(spec),
             ),
           SafeArea(
             top: false,
@@ -721,22 +986,22 @@ class _EditorScreenState extends State<EditorScreen> {
               height: 28,
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: surface,
-                border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
+                color: spec.surface,
+                border: Border(top: BorderSide(color: spec.border)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Flexible(
                     child: Text(
-                      'Ln $lines | $words w${_statusMessage != null ? ' | $_statusMessage' : ''}',
+                      'Ln $_cursorLine, Col $_cursorCol | $_wordCount w${_statusMessage != null ? ' | $_statusMessage' : ''}',
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: Color(0xFF737373)),
+                      style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: spec.textMuted),
                     ),
                   ),
                   Text(
                     'Crystal Studio Labs',
-                    style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: primary),
+                    style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: spec.accent),
                   ),
                 ],
               ),
@@ -747,24 +1012,26 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Widget _buildEditor(Color primary) {
+  Widget _buildEditor(InkThemeSpec spec) {
     return Container(
-      color: Theme.of(context).scaffoldBackgroundColor,
+      color: spec.background,
       padding: const EdgeInsets.all(18),
       child: TextField(
         controller: _controller,
+        undoController: _undoController,
         maxLines: null,
         expands: true,
         style: TextStyle(
           fontFamily: 'monospace',
-          fontSize: 14,
+          fontSize: widget.fontSize,
           height: 1.7,
-          color: widget.isDark ? const Color(0xFFD4D4D4) : const Color(0xFF18181B),
+          color: spec.textPrimary,
         ),
-        cursorColor: primary,
-        decoration: const InputDecoration(
+        cursorColor: spec.accent,
+        decoration: InputDecoration(
           border: InputBorder.none,
-          hintText: 'Start typing...',
+          hintText: 'Start typing Markdown...',
+          hintStyle: TextStyle(color: spec.textMuted),
         ),
         onChanged: _updateActiveContent,
       ),

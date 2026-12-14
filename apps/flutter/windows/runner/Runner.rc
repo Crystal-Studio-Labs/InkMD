@@ -90,7 +90,7 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Crystal Studio Labs" "\0"
-            VALUE "FileDescription", "InkMD - Modern Retro Markdown Editor" "\0"
+            VALUE "FileDescription", "InkMD - Modern Markdown Editor" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "InkMD" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Crystal Studio Labs. All rights reserved." "\0"

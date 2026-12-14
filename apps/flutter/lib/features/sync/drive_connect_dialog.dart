@@ -11,7 +11,7 @@ Future<void> showDriveConnectDialog({
   return showDialog<void>(
     context: context,
     builder: (ctx) {
-      const accent = Color(0xFFF97316);
+      final accent = Theme.of(ctx).colorScheme.primary;
       final surface = Theme.of(ctx).colorScheme.surface;
       final border = Theme.of(ctx).dividerColor;
 
@@ -21,11 +21,11 @@ Future<void> showDriveConnectDialog({
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(color: border),
         ),
-        title: const Row(
+        title: Row(
           children: [
             Icon(Icons.cloud_outlined, color: accent, size: 22),
-            SizedBox(width: 10),
-            Expanded(
+            const SizedBox(width: 10),
+            const Expanded(
               child: Text(
                 'Google Drive Sync',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),

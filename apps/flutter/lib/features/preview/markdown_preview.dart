@@ -36,8 +36,18 @@ class _InlineMathSyntax extends md.InlineSyntax {
 
 class _MathBuilder extends MarkdownElementBuilder {
   final bool isBlock;
-  final bool isDark;
-  _MathBuilder({required this.isBlock, required this.isDark});
+  final Color textColor;
+  final Color blockBg;
+  final Color borderColor;
+  final Color accentColor;
+
+  _MathBuilder({
+    required this.isBlock,
+    required this.textColor,
+    required this.blockBg,
+    required this.borderColor,
+    required this.accentColor,
+  });
 
   @override
   Widget? visitElementAfter(md.Element element, TextStyle? preferredStyle) {
@@ -45,13 +55,10 @@ class _MathBuilder extends MarkdownElementBuilder {
     if (formula.isEmpty) return const SizedBox.shrink();
     final widget = Math.tex(
       formula,
-      textStyle: TextStyle(
-        color: isDark ? const Color(0xFFE5E5E5) : const Color(0xFF18181B),
-        fontSize: 16,
-      ),
+      textStyle: TextStyle(color: textColor, fontSize: 16),
       onErrorFallback: (_) => Text(
         formula,
-        style: const TextStyle(color: Colors.orangeAccent, fontFamily: 'monospace'),
+        style: TextStyle(color: accentColor, fontFamily: 'monospace'),
       ),
     );
     if (!isBlock) return widget;
@@ -60,11 +67,9 @@ class _MathBuilder extends MarkdownElementBuilder {
       margin: const EdgeInsets.symmetric(vertical: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF121212) : const Color(0xFFF4F4F5),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: isDark ? const Color(0xFF333333) : const Color(0xFFE4E4E7),
-        ),
+        color: blockBg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: borderColor),
       ),
       child: Center(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: widget)),
     );
@@ -83,9 +88,9 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F0F0F),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFF333333)),
+        color: const Color(0xFF0F172A),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFF334155)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -93,23 +98,24 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: const BoxDecoration(
-              color: Color(0xFF1A1A1A),
-              border: Border(bottom: BorderSide(color: Color(0xFF333333))),
+              color: Color(0xFF1E293B),
+              border: Border(bottom: BorderSide(color: Color(0xFF334155))),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(7)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
                   lang.toUpperCase(),
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: Color(0xFFA3A3A3)),
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: Color(0xFF94A3B8)),
                 ),
                 InkWell(
                   onTap: () => Clipboard.setData(ClipboardData(text: code)),
                   child: const Row(
                     children: [
-                      Icon(Icons.copy, size: 13, color: Color(0xFFA3A3A3)),
+                      Icon(Icons.copy, size: 13, color: Color(0xFF94A3B8)),
                       SizedBox(width: 4),
-                      Text('Copy', style: TextStyle(fontSize: 11, color: Color(0xFFA3A3A3))),
+                      Text('Copy', style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
                     ],
                   ),
                 ),
@@ -123,7 +129,7 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
               language: lang == 'code' ? 'plaintext' : lang,
               theme: {
                 ...atomOneDarkTheme,
-                'root': const TextStyle(backgroundColor: Colors.transparent, color: Color(0xFFE5E5E5)),
+                'root': const TextStyle(backgroundColor: Colors.transparent, color: Color(0xFFE2E8F0)),
               },
               padding: const EdgeInsets.all(14),
               textStyle: const TextStyle(fontFamily: 'monospace', fontSize: 13, height: 1.5),
@@ -135,19 +141,26 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
   }
 }
 
-class RetroMarkdownPreview extends StatelessWidget {
+class InkMarkdownPreview extends StatelessWidget {
   final String data;
+  final double baseFontSize;
 
-  const RetroMarkdownPreview({super.key, required this.data});
+  const InkMarkdownPreview({
+    super.key,
+    required this.data,
+    this.baseFontSize = 15,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = Theme.of(context).colorScheme.surface;
-    final primary = Theme.of(context).colorScheme.primary;
-    final textPrimary = isDark ? const Color(0xFFD4D4D4) : const Color(0xFF18181B);
-    final headingColor = isDark ? Colors.white : const Color(0xFF09090B);
-    final border = isDark ? const Color(0xFF333333) : const Color(0xFFE4E4E7);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final surface = theme.colorScheme.surface;
+    final primary = theme.colorScheme.primary;
+    final textPrimary = theme.colorScheme.onSurface;
+    final headingColor = isDark ? Colors.white : const Color(0xFF0F172A);
+    final border = theme.dividerColor;
+    final codeBg = isDark ? const Color(0xFF262626) : const Color(0xFFF1F5F9);
 
     return Container(
       color: surface,
@@ -168,18 +181,31 @@ class RetroMarkdownPreview extends StatelessWidget {
         ),
         builders: {
           'code': _CodeBlockBuilder(),
-          'latexBlock': _MathBuilder(isBlock: true, isDark: isDark),
-          'latexInline': _MathBuilder(isBlock: false, isDark: isDark),
+          'latexBlock': _MathBuilder(
+            isBlock: true,
+            textColor: textPrimary,
+            blockBg: theme.scaffoldBackgroundColor,
+            borderColor: border,
+            accentColor: primary,
+          ),
+          'latexInline': _MathBuilder(
+            isBlock: false,
+            textColor: textPrimary,
+            blockBg: theme.scaffoldBackgroundColor,
+            borderColor: border,
+            accentColor: primary,
+          ),
         },
         styleSheet: MarkdownStyleSheet(
-          p: TextStyle(color: textPrimary, fontSize: 15, height: 1.7),
-          h1: TextStyle(color: headingColor, fontSize: 28, fontWeight: FontWeight.bold),
-          h2: TextStyle(color: headingColor, fontSize: 22, fontWeight: FontWeight.bold),
-          h3: TextStyle(color: headingColor, fontSize: 18, fontWeight: FontWeight.bold),
+          p: TextStyle(color: textPrimary, fontSize: baseFontSize, height: 1.7),
+          h1: TextStyle(color: headingColor, fontSize: baseFontSize + 13, fontWeight: FontWeight.bold),
+          h2: TextStyle(color: headingColor, fontSize: baseFontSize + 7, fontWeight: FontWeight.bold),
+          h3: TextStyle(color: headingColor, fontSize: baseFontSize + 3, fontWeight: FontWeight.bold),
+          listBullet: TextStyle(color: textPrimary, fontSize: baseFontSize),
           a: TextStyle(color: primary),
           code: TextStyle(
             fontFamily: 'monospace',
-            backgroundColor: isDark ? const Color(0xFF262626) : const Color(0xFFF4F4F5),
+            backgroundColor: codeBg,
             color: primary,
           ),
           blockquoteDecoration: BoxDecoration(
@@ -188,6 +214,7 @@ class RetroMarkdownPreview extends StatelessWidget {
           ),
           tableBorder: TableBorder.all(color: border),
           tableHead: TextStyle(color: headingColor, fontWeight: FontWeight.bold),
+          tableBody: TextStyle(color: textPrimary),
           horizontalRuleDecoration: BoxDecoration(
             border: Border(top: BorderSide(color: border)),
           ),
