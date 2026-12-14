@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
@@ -6,14 +7,20 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/theme.dart';
 import '../features/editor/slash_menu.dart';
+import '../features/onboarding/splash_screen.dart';
+import '../features/onboarding/welcome_tutorial.dart';
 import '../features/preview/markdown_preview.dart';
+import '../features/sync/drive_connect_dialog.dart';
 import '../features/sync/google_drive_sync.dart';
 import '../features/vault/ink_document.dart';
 
 enum FlutterViewMode { split, editor, preview }
+enum _AppStage { splash, tutorial, workspace }
 
 class InkMdApp extends StatefulWidget {
-  const InkMdApp({super.key});
+  final bool skipSplash;
+
+  const InkMdApp({super.key, this.skipSplash = false});
 
   @override
   State<InkMdApp> createState() => _InkMdAppState();
@@ -21,20 +28,30 @@ class InkMdApp extends StatefulWidget {
 
 class _InkMdAppState extends State<InkMdApp> {
   static const _themeKey = 'inkmd_theme_mode';
+  static const _onboardingKey = 'inkmd_onboarding_done';
+
   ThemeMode _themeMode = ThemeMode.dark;
+  _AppStage _stage = _AppStage.splash;
+  bool _onboardingDone = false;
 
   @override
   void initState() {
     super.initState();
-    _loadTheme();
+    if (widget.skipSplash) {
+      _stage = _AppStage.workspace;
+    }
+    _loadPreferences();
   }
 
-  Future<void> _loadTheme() async {
+  Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getString(_themeKey);
-    if (saved == 'light' && mounted) {
-      setState(() => _themeMode = ThemeMode.light);
-    }
+    final savedTheme = prefs.getString(_themeKey);
+    final done = prefs.getBool(_onboardingKey) ?? false;
+    if (!mounted) return;
+    setState(() {
+      if (savedTheme == 'light') _themeMode = ThemeMode.light;
+      _onboardingDone = done;
+    });
   }
 
   Future<void> _toggleTheme() async {
@@ -44,18 +61,46 @@ class _InkMdAppState extends State<InkMdApp> {
     await prefs.setString(_themeKey, next == ThemeMode.light ? 'light' : 'dark');
   }
 
+  Future<void> _finishTutorial() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_onboardingKey, true);
+    if (mounted) {
+      setState(() {
+        _onboardingDone = true;
+        _stage = _AppStage.workspace;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    Widget home;
+    if (_stage == _AppStage.splash) {
+      home = SplashScreen(
+        onComplete: () {
+          if (!mounted) return;
+          setState(() {
+            _stage = _onboardingDone ? _AppStage.workspace : _AppStage.tutorial;
+          });
+        },
+      );
+    } else if (_stage == _AppStage.tutorial) {
+      home = WelcomeTutorialScreen(onFinish: _finishTutorial);
+    } else {
+      home = EditorScreen(
+        isDark: _themeMode == ThemeMode.dark,
+        onToggleTheme: _toggleTheme,
+        onReplayTutorial: () => setState(() => _stage = _AppStage.tutorial),
+      );
+    }
+
     return MaterialApp(
-      title: 'InkMD — Modern Retro Editor',
+      title: 'InkMD — Crystal Studio Labs',
       debugShowCheckedModeBanner: false,
       themeMode: _themeMode,
       theme: InkMdThemes.cleanLight,
       darkTheme: InkMdThemes.retroDark,
-      home: EditorScreen(
-        isDark: _themeMode == ThemeMode.dark,
-        onToggleTheme: _toggleTheme,
-      ),
+      home: home,
     );
   }
 }
@@ -63,11 +108,13 @@ class _InkMdAppState extends State<InkMdApp> {
 class EditorScreen extends StatefulWidget {
   final bool isDark;
   final VoidCallback onToggleTheme;
+  final VoidCallback onReplayTutorial;
 
   const EditorScreen({
     super.key,
     required this.isDark,
     required this.onToggleTheme,
+    required this.onReplayTutorial,
   });
 
   @override
@@ -84,14 +131,25 @@ class _EditorScreenState extends State<EditorScreen> {
   List<InkDocument> _documents = [];
   List<String> _openTabIds = [];
   String _activeDocId = '';
+  String _debouncedPreview = '';
+  double _splitRatio = 0.5;
   FlutterViewMode _viewMode = FlutterViewMode.split;
   bool _syncing = false;
   String? _statusMessage;
+  Timer? _debounceTimer;
 
   @override
   void initState() {
     super.initState();
     _loadVault();
+  }
+
+  @override
+  void dispose() {
+    _debounceTimer?.cancel();
+    _controller.dispose();
+    _titleController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadVault() async {
@@ -111,7 +169,7 @@ class _EditorScreenState extends State<EditorScreen> {
       id: 'doc-initial',
       title: 'untitled',
       content:
-          '# InkMD Editor\n\nModern Retro Markdown editor for Desktop & Mobile.\n\n'
+          '# InkMD Editor\n\nModern Retro Markdown editor by **Crystal Studio Labs**.\n\n'
           '## Features\n- **Multi-Tab** local vault\n- **KaTeX Math**: \$E = mc^2\$\n'
           '- **Google Drive** two-way sync\n\n```dart\nvoid main() => print("InkMD");\n```\n',
       createdAt: DateTime.now().toUtc(),
@@ -130,6 +188,7 @@ class _EditorScreenState extends State<EditorScreen> {
         _openTabIds = [..._openTabIds, active.id];
       }
       _controller.text = active.content;
+      _debouncedPreview = active.content;
       _titleController.text = active.title;
     });
   }
@@ -143,14 +202,17 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   void _updateActiveContent(String content) {
-    setState(() {
-      _documents = _documents
-          .map((d) => d.id == _activeDocId
-              ? d.copyWith(content: content, updatedAt: DateTime.now().toUtc())
-              : d)
-          .toList();
+    _documents = _documents
+        .map((d) => d.id == _activeDocId
+            ? d.copyWith(content: content, updatedAt: DateTime.now().toUtc())
+            : d)
+        .toList();
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(milliseconds: 120), () {
+      if (!mounted) return;
+      setState(() => _debouncedPreview = content);
+      _persistVault();
     });
-    _persistVault();
   }
 
   void _updateActiveTitle(String title) {
@@ -183,6 +245,18 @@ class _EditorScreenState extends State<EditorScreen> {
     _updateActiveContent(newText);
   }
 
+  void _createNewDoc() {
+    final doc = InkDocument(
+      id: 'doc-${DateTime.now().microsecondsSinceEpoch}',
+      title: 'note-${_documents.length + 1}',
+      content: '# New Note\n\n',
+      createdAt: DateTime.now().toUtc(),
+      updatedAt: DateTime.now().toUtc(),
+    );
+    _setDocuments([doc, ..._documents], doc.id);
+    _persistVault();
+  }
+
   Future<void> _openLocalFile() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -191,7 +265,7 @@ class _EditorScreenState extends State<EditorScreen> {
     final path = result?.files.single.path;
     if (path == null) return;
     final content = await File(path).readAsString();
-    final title = result!.files.single.name.replaceAll(RegExp(r'\.(md|markdown|txt)$'), '');
+    final title = sanitizeDriveFilename(result!.files.single.name);
     final newDoc = InkDocument(
       id: 'local-${DateTime.now().microsecondsSinceEpoch}',
       title: title,
@@ -204,7 +278,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _saveLocalFile() async {
-    final fileName = _titleController.text.trim().isEmpty ? 'untitled' : _titleController.text.trim();
+    final fileName = sanitizeDriveFilename(_titleController.text);
     final outputPath = await FilePicker.platform.saveFile(
       dialogTitle: 'Export Markdown',
       fileName: '$fileName.md',
@@ -213,6 +287,21 @@ class _EditorScreenState extends State<EditorScreen> {
       await File(outputPath).writeAsString(_controller.text);
       setState(() => _statusMessage = 'Exported $fileName.md');
     }
+  }
+
+  Future<void> _openDriveModal() {
+    return showDriveConnectDialog(
+      context: context,
+      driveService: _driveService,
+      lastStatusMessage: _statusMessage,
+      onSyncPressed: _syncDrive,
+      onDisconnectPressed: () async {
+        await _driveService.signOut();
+        if (mounted) {
+          setState(() => _statusMessage = 'Disconnected Google Drive');
+        }
+      },
+    );
   }
 
   Future<void> _syncDrive() async {
@@ -244,9 +333,64 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
+  Future<void> _showMobileRenameDialog() async {
+    final renameCtrl = TextEditingController(text: _titleController.text);
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rename Note'),
+        content: TextField(
+          controller: renameCtrl,
+          autofocus: true,
+          decoration: const InputDecoration(suffixText: '.md'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, renameCtrl.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    renameCtrl.dispose();
+    if (updated != null && updated.trim().isNotEmpty) {
+      _titleController.text = updated.trim();
+      _updateActiveTitle(updated.trim());
+    }
+  }
+
+  Widget _buildToolbarItems(Color primary) {
+    return ListView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      children: [
+        IconButton(
+          icon: Icon(Icons.bolt, size: 19, color: primary),
+          tooltip: 'Slash Commands',
+          onPressed: () async {
+            final snippet = await showSlashMenuSheet(context);
+            if (snippet != null) _insertSyntax(snippet, '', '');
+          },
+        ),
+        IconButton(icon: const Icon(Icons.title, size: 18), tooltip: 'H1', onPressed: () => _insertSyntax('# ', '', 'Heading')),
+        IconButton(icon: const Icon(Icons.format_bold, size: 18), tooltip: 'Bold', onPressed: () => _insertSyntax('**', '**', 'bold')),
+        IconButton(icon: const Icon(Icons.format_italic, size: 18), tooltip: 'Italic', onPressed: () => _insertSyntax('*', '*', 'italic')),
+        IconButton(icon: const Icon(Icons.code, size: 18), tooltip: 'Code', onPressed: () => _insertSyntax('`', '`', 'code')),
+        IconButton(icon: const Icon(Icons.format_list_bulleted, size: 18), tooltip: 'List', onPressed: () => _insertSyntax('- ', '', 'item')),
+        IconButton(icon: const Icon(Icons.check_box_outlined, size: 18), tooltip: 'Task', onPressed: () => _insertSyntax('- [ ] ', '', 'task')),
+        IconButton(icon: const Icon(Icons.format_quote, size: 18), tooltip: 'Quote', onPressed: () => _insertSyntax('> ', '', 'quote')),
+        IconButton(icon: const Icon(Icons.link, size: 18), tooltip: 'Link', onPressed: () => _insertSyntax('[', '](https://)', 'link')),
+        IconButton(icon: const Icon(Icons.functions, size: 18), tooltip: 'Math', onPressed: () => _insertSyntax('\n\$\$\n', '\n\$\$\n', 'E = mc^2')),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isWide = MediaQuery.of(context).size.width >= 768;
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isWide = screenWidth >= 768;
+    final isCompactMobile = screenWidth < 600;
     final primary = Theme.of(context).colorScheme.primary;
     final surface = Theme.of(context).colorScheme.surface;
     final text = _controller.text;
@@ -259,123 +403,137 @@ class _EditorScreenState extends State<EditorScreen> {
 
     return Scaffold(
       drawer: Drawer(
-        child: Column(
-          children: [
-            DrawerHeader(
-              decoration: BoxDecoration(
-                color: surface,
-                border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
+        child: SafeArea(
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: surface,
+                  border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.asset('assets/images/inkmd_logo.png', width: 26, height: 26),
+                        ),
+                        const SizedBox(width: 10),
+                        Text('INKMD VAULT', style: TextStyle(fontWeight: FontWeight.bold, color: primary)),
+                      ],
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.add, color: primary),
+                      onPressed: () {
+                        _createNewDoc();
+                        Navigator.pop(context);
+                      },
+                    ),
+                  ],
+                ),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('INKMD VAULT', style: TextStyle(fontWeight: FontWeight.bold, color: primary)),
-                  IconButton(
-                    icon: Icon(Icons.add, color: primary),
-                    onPressed: () {
-                      final doc = InkDocument(
-                        id: 'doc-${DateTime.now().microsecondsSinceEpoch}',
-                        title: 'note-${_documents.length + 1}',
-                        content: '# New Note\n\n',
-                        createdAt: DateTime.now().toUtc(),
-                        updatedAt: DateTime.now().toUtc(),
-                      );
-                      _setDocuments([doc, ..._documents], doc.id);
-                      _persistVault();
-                      Navigator.pop(context);
-                    },
-                  ),
-                ],
+              Expanded(
+                child: ListView.builder(
+                  itemCount: _documents.length,
+                  itemBuilder: (_, idx) {
+                    final doc = _documents[idx];
+                    final active = doc.id == _activeDocId;
+                    return ListTile(
+                      selected: active,
+                      leading: Icon(Icons.description_outlined, size: 18, color: active ? primary : Colors.grey),
+                      title: Text('${doc.title}.md', style: const TextStyle(fontSize: 13)),
+                      onTap: () {
+                        _setDocuments(_documents, doc.id);
+                        Navigator.pop(context);
+                      },
+                    );
+                  },
+                ),
               ),
-            ),
-            Expanded(
-              child: ListView.builder(
-                itemCount: _documents.length,
-                itemBuilder: (_, idx) {
-                  final doc = _documents[idx];
-                  final active = doc.id == _activeDocId;
-                  return ListTile(
-                    selected: active,
-                    leading: Icon(Icons.description_outlined, size: 18, color: active ? primary : Colors.grey),
-                    title: Text('${doc.title}.md', style: const TextStyle(fontSize: 13)),
-                    onTap: () {
-                      _setDocuments(_documents, doc.id);
-                      Navigator.pop(context);
-                    },
-                  );
+              Divider(height: 1, color: Theme.of(context).dividerColor),
+              ListTile(
+                leading: const Icon(Icons.help_outline, size: 18),
+                title: const Text('Welcome Tutorial', style: TextStyle(fontSize: 13)),
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.onReplayTutorial();
                 },
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       appBar: AppBar(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(44),
-          child: Container(
-            height: 44,
-            decoration: BoxDecoration(
-              color: surface,
-              border: Border(
-                top: BorderSide(color: Theme.of(context).dividerColor),
-                bottom: BorderSide(color: Theme.of(context).dividerColor),
-              ),
-            ),
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              children: [
-                IconButton(
-                  icon: Icon(Icons.bolt, size: 18, color: primary),
-                  tooltip: 'Slash Commands',
-                  onPressed: () async {
-                    final snippet = await showSlashMenuSheet(context);
-                    if (snippet != null) _insertSyntax(snippet, '', '');
-                  },
+        bottom: isCompactMobile
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(44),
+                child: Container(
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: surface,
+                    border: Border(
+                      top: BorderSide(color: Theme.of(context).dividerColor),
+                      bottom: BorderSide(color: Theme.of(context).dividerColor),
+                    ),
+                  ),
+                  child: _buildToolbarItems(primary),
                 ),
-                IconButton(icon: const Icon(Icons.title, size: 18), tooltip: 'H1', onPressed: () => _insertSyntax('# ', '', 'Heading')),
-                IconButton(icon: const Icon(Icons.format_bold, size: 18), tooltip: 'Bold', onPressed: () => _insertSyntax('**', '**', 'bold')),
-                IconButton(icon: const Icon(Icons.format_italic, size: 18), tooltip: 'Italic', onPressed: () => _insertSyntax('*', '*', 'italic')),
-                IconButton(icon: const Icon(Icons.code, size: 18), tooltip: 'Code', onPressed: () => _insertSyntax('`', '`', 'code')),
-                IconButton(icon: const Icon(Icons.format_list_bulleted, size: 18), tooltip: 'List', onPressed: () => _insertSyntax('- ', '', 'item')),
-                IconButton(icon: const Icon(Icons.check_box_outlined, size: 18), tooltip: 'Task', onPressed: () => _insertSyntax('- [ ] ', '', 'task')),
-                IconButton(icon: const Icon(Icons.format_quote, size: 18), tooltip: 'Quote', onPressed: () => _insertSyntax('> ', '', 'quote')),
-                IconButton(icon: const Icon(Icons.link, size: 18), tooltip: 'Link', onPressed: () => _insertSyntax('[', '](https://)', 'link')),
-                IconButton(icon: const Icon(Icons.functions, size: 18), tooltip: 'Math', onPressed: () => _insertSyntax('\n\$\$\n', '\n\$\$\n', 'E = mc^2')),
-              ],
-            ),
-          ),
-        ),
+              ),
         title: Row(
           children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.asset('assets/images/inkmd_logo.png', width: 24, height: 24),
+            ),
+            const SizedBox(width: 8),
             const Text('INK', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
             Text('MD', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: primary)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextField(
-                controller: _titleController,
-                onChanged: _updateActiveTitle,
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-                decoration: InputDecoration(
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  filled: true,
-                  fillColor: Theme.of(context).scaffoldBackgroundColor,
-                  border: OutlineInputBorder(borderSide: BorderSide(color: Theme.of(context).dividerColor)),
-                  suffixText: '.md',
+            const SizedBox(width: 10),
+            if (isCompactMobile)
+              Flexible(
+                child: InkWell(
+                  onTap: _showMobileRenameDialog,
+                  borderRadius: BorderRadius.circular(6),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).scaffoldBackgroundColor,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Theme.of(context).dividerColor),
+                    ),
+                    child: Text(
+                      '${_titleController.text}.md',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                    ),
+                  ),
+                ),
+              )
+            else
+              Expanded(
+                child: TextField(
+                  controller: _titleController,
+                  onChanged: _updateActiveTitle,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    filled: true,
+                    fillColor: Theme.of(context).scaffoldBackgroundColor,
+                    border: OutlineInputBorder(borderSide: BorderSide(color: Theme.of(context).dividerColor)),
+                    suffixText: '.md',
+                  ),
                 ),
               ),
-            ),
           ],
         ),
         actions: [
-          IconButton(
-            icon: Icon(widget.isDark ? Icons.light_mode : Icons.dark_mode, size: 19),
-            onPressed: widget.onToggleTheme,
-            tooltip: 'Toggle Theme',
-          ),
           IconButton(
             icon: Icon(
               effectiveMode == FlutterViewMode.preview
@@ -401,29 +559,58 @@ class _EditorScreenState extends State<EditorScreen> {
           IconButton(
             icon: _syncing
                 ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: primary))
-                : const Icon(Icons.cloud_sync_outlined, size: 20),
-            onPressed: _syncing ? null : _syncDrive,
-            tooltip: 'Sync Google Drive',
+                : Icon(
+                    _driveService.isConnected ? Icons.cloud_done_outlined : Icons.cloud_sync_outlined,
+                    size: 20,
+                    color: _driveService.isConnected ? primary : null,
+                  ),
+            onPressed: _syncing ? null : _openDriveModal,
+            tooltip: 'Google Drive Sync',
           ),
-          IconButton(icon: const Icon(Icons.folder_open, size: 20), onPressed: _openLocalFile, tooltip: 'Open .md'),
-          IconButton(
-            icon: const Icon(Icons.copy, size: 18),
-            onPressed: () => Clipboard.setData(ClipboardData(text: _controller.text)),
-            tooltip: 'Copy Markdown',
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-              ),
-              onPressed: _saveLocalFile,
-              icon: const Icon(Icons.download, size: 16),
-              label: isWide ? const Text('EXPORT', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)) : const SizedBox.shrink(),
+          if (!isCompactMobile) ...[
+            IconButton(
+              icon: Icon(widget.isDark ? Icons.light_mode : Icons.dark_mode, size: 19),
+              onPressed: widget.onToggleTheme,
+              tooltip: 'Toggle Theme',
             ),
-          ),
+            IconButton(icon: const Icon(Icons.folder_open, size: 20), onPressed: _openLocalFile, tooltip: 'Open .md'),
+            IconButton(
+              icon: const Icon(Icons.copy, size: 18),
+              onPressed: () => Clipboard.setData(ClipboardData(text: _controller.text)),
+              tooltip: 'Copy Markdown',
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                onPressed: _saveLocalFile,
+                icon: const Icon(Icons.download, size: 16),
+                label: isWide ? const Text('EXPORT', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)) : const SizedBox.shrink(),
+              ),
+            ),
+          ] else
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'new') _createNewDoc();
+                if (value == 'open') _openLocalFile();
+                if (value == 'export') _saveLocalFile();
+                if (value == 'copy') Clipboard.setData(ClipboardData(text: _controller.text));
+                if (value == 'theme') widget.onToggleTheme();
+                if (value == 'tutorial') widget.onReplayTutorial();
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'new', child: Text('New Note')),
+                const PopupMenuItem(value: 'open', child: Text('Open .md File')),
+                const PopupMenuItem(value: 'export', child: Text('Export .md')),
+                const PopupMenuItem(value: 'copy', child: Text('Copy Markdown')),
+                PopupMenuItem(value: 'theme', child: Text(widget.isDark ? 'Clean Light Theme' : 'Retro Dark Theme')),
+                const PopupMenuItem(value: 'tutorial', child: Text('Replay Tutorial')),
+              ],
+            ),
         ],
       ),
       body: Column(
@@ -482,36 +669,77 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
           Expanded(
             child: effectiveMode == FlutterViewMode.split
-                ? Row(
-                    children: [
-                      Expanded(child: _buildEditor(primary)),
-                      VerticalDivider(width: 1, color: Theme.of(context).dividerColor),
-                      Expanded(child: RetroMarkdownPreview(data: _controller.text)),
-                    ],
+                ? LayoutBuilder(
+                    builder: (_, constraints) {
+                      final totalW = constraints.maxWidth - 6;
+                      final leftW = (totalW * _splitRatio).clamp(240.0, totalW - 240.0);
+                      return Row(
+                        children: [
+                          SizedBox(width: leftW, child: _buildEditor(primary)),
+                          MouseRegion(
+                            cursor: SystemMouseCursors.resizeColumn,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onHorizontalDragUpdate: (details) {
+                                setState(() {
+                                  _splitRatio = ((leftW + details.delta.dx) / totalW).clamp(0.25, 0.75);
+                                });
+                              },
+                              child: Container(
+                                width: 6,
+                                color: Theme.of(context).dividerColor,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: RepaintBoundary(
+                              child: RetroMarkdownPreview(data: _debouncedPreview),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   )
                 : (effectiveMode == FlutterViewMode.preview
-                    ? RetroMarkdownPreview(data: _controller.text)
+                    ? RepaintBoundary(
+                        child: RetroMarkdownPreview(data: _debouncedPreview),
+                      )
                     : _buildEditor(primary)),
           ),
-          Container(
-            height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: surface,
-              border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
+          if (isCompactMobile && effectiveMode == FlutterViewMode.editor)
+            Container(
+              height: 44,
+              decoration: BoxDecoration(
+                color: surface,
+                border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
+              ),
+              child: _buildToolbarItems(primary),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Ln $lines  |  $words w  ${text.length} ch${_statusMessage != null ? '  |  $_statusMessage' : ''}',
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: Color(0xFF737373)),
-                ),
-                Text(
-                  'Crystal Studio Labs > Shuvranshu',
-                  style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: primary),
-                ),
-              ],
+          SafeArea(
+            top: false,
+            child: Container(
+              height: 28,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: surface,
+                border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Ln $lines | $words w${_statusMessage != null ? ' | $_statusMessage' : ''}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontFamily: 'monospace', fontSize: 11, color: Color(0xFF737373)),
+                    ),
+                  ),
+                  Text(
+                    'Crystal Studio Labs',
+                    style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: primary),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -522,7 +750,7 @@ class _EditorScreenState extends State<EditorScreen> {
   Widget _buildEditor(Color primary) {
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       child: TextField(
         controller: _controller,
         maxLines: null,

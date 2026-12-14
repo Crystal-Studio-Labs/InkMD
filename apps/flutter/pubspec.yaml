@@ -1,7 +1,7 @@
 name: inkmd_flutter
-description: InkMD cross-platform Markdown editor (Desktop & Mobile) with Modern Retro UI and two-way Google Drive sync.
+description: InkMD cross-platform Markdown editor by Crystal Studio Labs.
 publish_to: 'none'
-version: 2.0.0+1
+version: 1.0.0+1
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
@@ -30,3 +30,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/inkmd_logo.png

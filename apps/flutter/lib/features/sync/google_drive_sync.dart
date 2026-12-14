@@ -10,6 +10,19 @@ import 'package:url_launcher/url_launcher.dart';
 import '../vault/ink_document.dart';
 import 'sync_reconciler.dart';
 
+String escapeDriveQueryValue(String value) {
+  return value.replaceAll('\\', '\\\\').replaceAll("'", "\\'");
+}
+
+String sanitizeDriveFilename(String name) {
+  final stripped = name
+      .replaceAll(RegExp(r'\.md$', caseSensitive: false), '')
+      .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
+      .replaceAll(RegExp(r'\.{2,}'), '_')
+      .trim();
+  return stripped.isEmpty ? 'untitled' : stripped;
+}
+
 class _BearerAuthClient extends http.BaseClient {
   final Map<String, String> _headers;
   final http.Client _inner = http.Client();
@@ -33,21 +46,28 @@ class GoogleDriveSyncService {
   static const _folderName = 'InkMD';
   static const _desktopClientId =
       String.fromEnvironment('GOOGLE_CLIENT_ID', defaultValue: '');
-  static const _desktopClientSecret =
-      String.fromEnvironment('GOOGLE_CLIENT_SECRET', defaultValue: '');
 
   final GoogleSignIn _googleSignIn = GoogleSignIn(
     scopes: [drive.DriveApi.driveFileScope],
   );
 
-  String? _cachedDesktopToken;
+  // Kept in memory only—never persisted plaintext to disk
+  String? _sessionDesktopToken;
 
   bool get isDesktopLoopback =>
       !kIsWeb && (Platform.isLinux || Platform.isWindows);
 
+  bool get isDesktopConfigured =>
+      !isDesktopLoopback || _desktopClientId.isNotEmpty;
+
+  bool get isConnected =>
+      _sessionDesktopToken != null || _googleSignIn.currentUser != null;
+
+  String? get connectedEmail => _googleSignIn.currentUser?.email;
+
   Future<drive.DriveApi?> authenticate() async {
     if (isDesktopLoopback) {
-      final token = _cachedDesktopToken ?? await _authenticateDesktopPkce();
+      final token = _sessionDesktopToken ?? await _authenticateDesktopPkce();
       if (token == null) return null;
       return drive.DriveApi(_BearerAuthClient({'Authorization': 'Bearer $token'}));
     }
@@ -59,7 +79,7 @@ class GoogleDriveSyncService {
   }
 
   Future<void> signOut() async {
-    _cachedDesktopToken = null;
+    _sessionDesktopToken = null;
     if (!isDesktopLoopback) {
       await _googleSignIn.signOut();
     }
@@ -68,63 +88,72 @@ class GoogleDriveSyncService {
   Future<String?> _authenticateDesktopPkce() async {
     if (_desktopClientId.isEmpty) {
       throw StateError(
-        'Pass --dart-define=GOOGLE_CLIENT_ID=... for Desktop Google Drive Sync',
+        'Desktop OAuth requires --dart-define=GOOGLE_CLIENT_ID=<client-id>.apps.googleusercontent.com',
       );
     }
 
     final verifier = _randomUrlSafeString(64);
     final challenge = base64UrlEncode(sha256.convert(utf8.encode(verifier)).bytes)
         .replaceAll('=', '');
+    final expectedState = _randomUrlSafeString(32);
 
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final redirectUri = 'http://127.0.0.1:${server.port}/callback';
-
-    final authUri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
-      'client_id': _desktopClientId,
-      'redirect_uri': redirectUri,
-      'response_type': 'code',
-      'scope': drive.DriveApi.driveFileScope,
-      'code_challenge': challenge,
-      'code_challenge_method': 'S256',
-      'access_type': 'offline',
-    });
-
-    await launchUrl(authUri, mode: LaunchMode.externalApplication);
-
-    final request = await server.first;
-    final code = request.uri.queryParameters['code'];
-    request.response
-      ..statusCode = 200
-      ..headers.contentType = ContentType.html
-      ..write(
-        '<html><body style="background:#121212;color:#e5e5e5;font-family:sans-serif;padding:40px">'
-        '<h2>InkMD Connected</h2><p>You can close this tab and return to InkMD.</p>'
-        '</body></html>',
-      );
-    await request.response.close();
-    await server.close();
-
-    if (code == null || code.isEmpty) return null;
-
-    final tokenRes = await http.post(
-      Uri.https('oauth2.googleapis.com', '/token'),
-      body: {
+    try {
+      final redirectUri = 'http://127.0.0.1:${server.port}/callback';
+      final authUri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
         'client_id': _desktopClientId,
-        if (_desktopClientSecret.isNotEmpty) 'client_secret': _desktopClientSecret,
-        'code': code,
-        'code_verifier': verifier,
-        'grant_type': 'authorization_code',
         'redirect_uri': redirectUri,
-      },
-    );
+        'response_type': 'code',
+        'scope': drive.DriveApi.driveFileScope,
+        'code_challenge': challenge,
+        'code_challenge_method': 'S256',
+        'state': expectedState,
+      });
 
-    if (tokenRes.statusCode != 200) {
-      throw StateError('OAuth token exchange failed (${tokenRes.statusCode})');
+      await launchUrl(authUri, mode: LaunchMode.externalApplication);
+
+      final request = await server.first.timeout(const Duration(seconds: 120));
+      final callbackState = request.uri.queryParameters['state'];
+      final code = request.uri.queryParameters['code'];
+
+      final valid = callbackState == expectedState && code != null && code.isNotEmpty;
+      request.response
+        ..statusCode = valid ? 200 : 400
+        ..headers.contentType = ContentType.html
+        ..write(
+          valid
+              ? '<html><body style="background:#121212;color:#e5e5e5;font-family:sans-serif;padding:40px">'
+                  '<h2>InkMD Connected</h2><p>You can close this tab and return to InkMD.</p></body></html>'
+              : '<html><body style="background:#121212;color:#f87171;font-family:sans-serif;padding:40px">'
+                  '<h2>Authorization Failed</h2><p>Invalid or expired OAuth state.</p></body></html>',
+        );
+      await request.response.close();
+
+      if (!valid) {
+        throw StateError('OAuth state verification failed or cancelled.');
+      }
+
+      final tokenRes = await http.post(
+        Uri.https('oauth2.googleapis.com', '/token'),
+        body: {
+          'client_id': _desktopClientId,
+          'code': code,
+          'code_verifier': verifier,
+          'grant_type': 'authorization_code',
+          'redirect_uri': redirectUri,
+        },
+      );
+
+      if (tokenRes.statusCode != 200) {
+        throw StateError('OAuth token exchange failed (${tokenRes.statusCode})');
+      }
+
+      final payload = jsonDecode(tokenRes.body) as Map<String, dynamic>;
+      _sessionDesktopToken = payload['access_token'] as String?;
+      return _sessionDesktopToken;
+    } finally {
+      await server.close(force: true);
     }
-
-    final payload = jsonDecode(tokenRes.body) as Map<String, dynamic>;
-    _cachedDesktopToken = payload['access_token'] as String?;
-    return _cachedDesktopToken;
   }
 
   String _randomUrlSafeString(int length) {
@@ -134,8 +163,9 @@ class GoogleDriveSyncService {
   }
 
   Future<String> _ensureFolder(drive.DriveApi api) async {
+    final escapedFolder = escapeDriveQueryValue(_folderName);
     final list = await api.files.list(
-      q: "name='$_folderName' and mimeType='application/vnd.google-apps.folder' and trashed=false",
+      q: "name='$escapedFolder' and mimeType='application/vnd.google-apps.folder' and trashed=false",
       spaces: 'drive',
     );
     if (list.files != null && list.files!.isNotEmpty) {
@@ -152,8 +182,9 @@ class GoogleDriveSyncService {
     drive.DriveApi api,
     String folderId,
   ) async {
+    final escapedId = escapeDriveQueryValue(folderId);
     final res = await api.files.list(
-      q: "'$folderId' in parents and trashed=false",
+      q: "'$escapedId' in parents and trashed=false",
       $fields: 'files(id, name, modifiedTime, md5Checksum)',
       pageSize: 200,
     );
@@ -189,7 +220,7 @@ class GoogleDriveSyncService {
     String content, {
     String? existingId,
   }) async {
-    final safeName = title.endsWith('.md') ? title : '$title.md';
+    final safeName = '${sanitizeDriveFilename(title)}.md';
     final bytes = utf8.encode(content);
     final media = drive.Media(Stream.value(bytes), bytes.length);
 
@@ -271,7 +302,7 @@ class GoogleDriveSyncService {
           break;
         case SyncOperationType.downloadNew:
           final content = await _downloadContent(api, op.remoteFile!.id);
-          final title = op.remoteFile!.name.replaceAll(RegExp(r'\.md$', caseSensitive: false), '');
+          final title = sanitizeDriveFilename(op.remoteFile!.name);
           resultDocs.add(InkDocument(
             id: 'drive-${op.remoteFile!.id}',
             title: title,
@@ -286,8 +317,9 @@ class GoogleDriveSyncService {
           break;
         case SyncOperationType.conflictKeepBoth:
           final remoteContent = await _downloadContent(api, op.remoteFile!.id);
-          final stamp = DateTime.now().toUtc().toIso8601String().substring(0, 16).replaceAll(':', '-');
-          final baseTitle = op.localDoc!.title.replaceAll(RegExp(r'\.md$', caseSensitive: false), '');
+          final stamp =
+              DateTime.now().toUtc().toIso8601String().substring(0, 16).replaceAll(':', '-');
+          final baseTitle = sanitizeDriveFilename(op.localDoc!.title);
           resultDocs.add(InkDocument(
             id: 'conflict-${DateTime.now().microsecondsSinceEpoch}',
             title: '$baseTitle (conflict $stamp)',

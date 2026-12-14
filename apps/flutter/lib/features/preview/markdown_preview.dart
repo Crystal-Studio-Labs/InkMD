@@ -5,6 +5,7 @@ import 'package:flutter_highlight/themes/atom-one-dark.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:markdown/markdown.dart' as md;
+import 'package:url_launcher/url_launcher.dart';
 
 class _BlockMathSyntax extends md.BlockSyntax {
   @override
@@ -154,6 +155,13 @@ class RetroMarkdownPreview extends StatelessWidget {
         data: data,
         selectable: true,
         padding: const EdgeInsets.all(24),
+        onTapLink: (text, href, title) {
+          if (href == null) return;
+          final uri = Uri.tryParse(href.trim());
+          if (uri != null && ['http', 'https', 'mailto'].contains(uri.scheme.toLowerCase())) {
+            launchUrl(uri, mode: LaunchMode.externalApplication);
+          }
+        },
         extensionSet: md.ExtensionSet(
           [...md.ExtensionSet.gitHubFlavored.blockSyntaxes, _BlockMathSyntax()],
           [...md.ExtensionSet.gitHubFlavored.inlineSyntaxes, _InlineMathSyntax()],
