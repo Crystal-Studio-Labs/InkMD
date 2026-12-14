@@ -1,136 +1,66 @@
 <div align="center">
 
-<img src="https://img.icons8.com/id/Xf8iRj4hB0l0/color/200" alt="Security Shield" width="120" height="120"/>
+<img src="assets/logo.svg" alt="InkMD Logo" width="84" height="84" />
 
-# 🔒 Security Policy
+# Security Policy
 
-### *We take the security of InkMD and our users seriously.*
+**Local-First Isolation • Verifiable Releases • Zero Proprietary Cloud Storage**
 
-<p align="center">
-  <strong>Transparency • Integrity • Speed</strong>
-</p>
-
-<!-- Security Status Badges -->
-<p align="center">
-  <img src="https://img.shields.io/badge/Security-Audited-2ea44f?style=for-the-badge&logo=security&logoColor=white" alt="Audited"/>
-  <img src="https://img.shields.io/badge/Vulnerabilities-0%20Known-007EC6?style=for-the-badge&logo=snyk&logoColor=white" alt="Vulnerabilities"/>
-  <img src="https://img.shields.io/badge/Response%20Time-%3C24h-F7B93E?style=for-the-badge&logo=speedtest&logoColor=black" alt="Response Time"/>
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/OWASP-Compliant-purple?style=flat-square" alt="OWASP"/>
-  <img src="https://img.shields.io/badge/CSP-Enabled-blue?style=flat-square" alt="CSP"/>
-  <img src="https://img.shields.io/badge/XSS-Protected-green?style=flat-square" alt="XSS Protection"/>
-  <img src="https://img.shields.io/badge/Safe_Harbor-Active-orange?style=flat-square" alt="Safe Harbor"/>
-</p>
+[![License](https://img.shields.io/badge/License-PolyForm%20NonCommercial%201.0-f97316?style=for-the-badge)](LICENSE)
+[![Security Contact](https://img.shields.io/badge/Report%20Vulnerability-connect.crystalstudio%40gmail.com-D14836?style=for-the-badge&logo=gmail&logoColor=white)](mailto:connect.crystalstudio@gmail.com)
 
 </div>
 
 ---
 
-## 🛡️ Supported Versions
+## Supported Versions
 
-We actively maintain and provide security updates for the following versions. Please ensure you are running a supported version to stay protected.
+Active security patches are delivered for the current stable release branch:
 
-<div align="center">
-
-| Version | Status | Security Updates | End of Life |
-| :---: | :---: | :---: | :---: |
-| **v1.0.x** | <img src="https://img.shields.io/badge/✅_Active-success?style=flat-square"/> | **Full Support** | *TBD* |
-| **v0.9.x** | <img src="https://img.shields.io/badge/⚠️_Maintenance-yellow?style=flat-square"/> | Critical Only | Mar 2026 |
-| **< v0.9** | <img src="https://img.shields.io/badge/❌_Unsupported-critical?style=flat-square"/> | None | Dec 2025 |
-
-</div>
+| Version | Status | Coverage |
+| :---: | :--- | :--- |
+| **v1.0.x** | Active Support | Security fixes, updater & dependency hardening |
+| **< v1.0.0** | Unsupported | End of life |
 
 ---
 
-## 🚨 Reporting a Vulnerability
+## Reporting a Vulnerability
 
-We value the contributions of the security research community and welcome responsible disclosure.
+If you discover a security vulnerability in **InkMD**, please report it responsibly:
 
-### 🚫 Step 1: Do NOT Publicly Disclose
-Please **do not** discuss the vulnerability in public issues, forums, social media, or other channels until we have acknowledged the issue and released a fix.
-
-### 📧 Step 2: Contact Us Privately
-Please send a detailed report to our security team.
-
-<div align="center">
-
-<a href="mailto:connect.crystalstudio@gmail.com">
-  <img src="https://img.shields.io/badge/📧_EMAIL_US-connect.crystalstudio@gmail.com-D14836?style=for-the-badge&logo=gmail&logoColor=white" alt="Email Security Team" />
-</a>
-
-</div>
-
-**Please include in your report:**
-*   Type of vulnerability (e.g., XSS, CSRF, Injection).
-*   Step-by-step instructions to reproduce the issue.
-*   New or context-specific proof-of-concept (PoC) code or screenshots.
-*   Impact of the vulnerability.
+1. **Do not** disclose the issue publicly in GitHub issues, pull requests, or social media prior to remediation.
+2. Email a reproducible report to **[connect.crystalstudio@gmail.com](mailto:connect.crystalstudio@gmail.com)** including:
+   - Affected surface (`apps/web`, `apps/flutter`, installer scripts, or release packaging)
+   - Reproduction steps or a minimal proof of concept
+   - Assessed impact (e.g., XSS, OAuth token handling, path traversal, updater tampering)
 
 ---
 
-## 🔐 Architecture & Defense
+## Security Architecture & Defenses
 
-InkMD is designed with a **"Defense in Depth"** strategy, prioritizing client-side data isolation.
+### 1. Local-First Data Isolation
+- **No Server Database**: Crystal Studio Labs does not operate any central note storage server; documents remain in **IndexedDB / File System Access API** (Web) or **local `.md` files** (Desktop & Mobile).
+- **Safe Local File Opening**: Native CLI / file-manager launches validate regular files, allowed Markdown/text extensions, UTF-8 validity (rejecting binary NUL bytes), and enforce a strict `5 MB` size ceiling.
 
-<table width="100%">
-  <tr>
-    <td width="50%" valign="top">
-      <h3>🏛️ Client-Side Isolation</h3>
-      <p>InkMD operates as a <b>Local-First</b> application. </p>
-      <ul>
-        <li><b>No Server Database:</b> We do not store your documents.</li>
-        <li><b>Memory Only:</b> Data resides in browser memory/Local Storage.</li>
-        <li><b>Sanitized Render:</b> All markdown rendering is sanitized to prevent XSS.</li>
-      </ul>
-    </td>
-    <td width="50%" valign="top">
-      <h3>🛡️ Security Headers</h3>
-      <p>We implement strict security headers on our host:</p>
-      <ul>
-        <li><code>Content-Security-Policy</code> (Strict)</li>
-        <li><code>X-Frame-Options: DENY</code></li>
-        <li><code>X-Content-Type-Options: nosniff</code></li>
-        <li><code>Referrer-Policy: strict-origin</code></li>
-      </ul>
-    </td>
-  </tr>
-</table>
+### 2. Least-Privilege Google Drive Sync
+- Requests only the scoped **`https://www.googleapis.com/auth/drive.file`** permission, restricting API access exclusively to InkMD's dedicated `InkMD/` workspace files created or opened through InkMD.
+- Desktop OAuth uses **PKCE loopback (`http://127.0.0.1:<port>/callback`)** with zero embedded client secrets.
+- Drive queries and document titles sanitize path separators and query quotes/backslashes prior to API requests.
 
----
+### 3. Rendering & Web Transport Hardening
+- **XSS & Link Sanitization**: Rendered Markdown HTML, KaTeX output, Mermaid SVGs, and URI schemes (`javascript:`, unsafe `data:`) are sanitized strictly on both Web and native clients.
+- **HTTP Security Headers (`vercel.json`)**: Strict `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy` headers protect `https://ink-md.vercel.app/`.
 
-## ⚖️ Safe Harbor Policy
-
-We support safe and legal security research. We pledge **not to pursue legal action** against researchers who:
-
-*   Example: Engage in testing within the scope of this policy.
-*   Example: Avoid compromising user privacy or disrupting service.
-*   Example: Adhere to the disclosure laws of their jurisdiction.
-
-### ⛔ Out of Scope
-*   DDoS or Denial of Service attacks.
-*   Social Engineering (Phishing) of staff.
-*   Physical attacks against data centers or offices.
-
----
-
-## 🏆 Hall of Fame
-
-We would like to thank the following individuals for responsibly disclosing vulnerabilities and helping make InkMD safer for everyone.
-
-| Year | Researcher | Vulnerability Type | Status |
-| :---: | :--- | :--- | :---: |
-| 2026 | *Your Name Here* | - | - |
+### 4. Cryptographically Verified Native Updates
+- Native in-app release downloads verify GitHub HTTPS origins (`api.github.com`, `github.com`, `objects.githubusercontent.com`) and enforce exact **SHA-256 checksum validation against `SHA256SUMS.txt`** before launching platform installers or Android APKs. Any mismatched or corrupted payload is deleted automatically.
 
 ---
 
 <div align="center">
-
-**© 2026 Crystal Studio Labs**
-
-Made with ❤️ by [Shuvranshu Sahoo](https://github.com/shuvranshu)
-
-[Terms of Service](#) • [Privacy Policy](#) • [Security](SECURITY.md)
-
+  <p><strong>© 2026 <a href="https://github.com/Crystal-Studio-Labs">Crystal Studio Labs</a></strong></p>
+  <p>
+    <a href="README.md">README</a> •
+    <a href="CONTRIBUTING.md">Contributing</a> •
+    <a href="LICENSE">PolyForm Noncommercial License 1.0.0</a>
+  </p>
 </div>
