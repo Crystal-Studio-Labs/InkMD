@@ -38,7 +38,7 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = React.memo(({ chart }) 
               lineColor: '#a3a3a3',
               background: '#121212',
             },
-            securityLevel: 'loose',
+            securityLevel: 'strict',
           });
           mermaidInitialized = true;
         }

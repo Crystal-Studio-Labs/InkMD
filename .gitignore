@@ -8,8 +8,15 @@ apps/web/node_modules/
 apps/web/dist/
 apps/web/.env
 apps/web/.env.local
+# Secrets & Keystores
 .env
-.env.local
+.env.*
+!.env.example
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
 .vercel/
 
 # Editors

@@ -27,6 +27,39 @@ function extractTextFromChildren(node: React.ReactNode): string {
   return '';
 }
 
+export function isSafeHref(href?: string): boolean {
+  if (!href) return false;
+  const trimmed = href.trim();
+  if (trimmed.startsWith('#') || trimmed.startsWith('/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return ['http:', 'https:', 'mailto:'].includes(parsed.protocol);
+  } catch {
+    return false;
+  }
+}
+
+const LinkRenderer: React.FC<React.AnchorHTMLAttributes<HTMLAnchorElement>> = ({
+  href,
+  children,
+  ...props
+}) => {
+  if (!isSafeHref(href)) {
+    return <span>{children}</span>;
+  }
+  const isExternal = href?.startsWith('http://') || href?.startsWith('https://');
+  return (
+    <a
+      {...props}
+      href={href}
+      target={isExternal ? '_blank' : undefined}
+      rel={isExternal ? 'noopener noreferrer' : undefined}
+    >
+      {children}
+    </a>
+  );
+};
+
 const REMARK_PLUGINS = [remarkGfm, remarkMath, remarkFrontmatter, remarkGemoji];
 const REHYPE_PLUGINS: any[] = [
   rehypeSlug,
@@ -104,6 +137,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
 
     const components = useMemo(
       () => ({
+        a: LinkRenderer,
         pre: PreRenderer,
         blockquote: BlockquoteRenderer,
         input: ({ type, checked, ...props }: React.InputHTMLAttributes<HTMLInputElement>) => {

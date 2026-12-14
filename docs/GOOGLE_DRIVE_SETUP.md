@@ -18,7 +18,7 @@ InkMD uses **user-owned cloud storage** via the Google Drive API (`drive.file` s
 
 ## 3. Configure Flutter App (Desktop & Mobile)
 - **Android / iOS / macOS**: Configure OAuth Client IDs in Google Cloud Console (`google_sign_in`).
-- **Linux / Windows Desktop**: Create a **Desktop app** OAuth 2.0 Client ID (uses local loopback `http://127.0.0.1:<port>/callback` with PKCE) and launch with:
+- **Linux / Windows Desktop**: Create a **Desktop app** OAuth 2.0 Client ID (uses PKCE over `http://127.0.0.1:<port>/callback` without embedding any client secret) and launch with:
   ```bash
-  flutter run -d linux --dart-define=GOOGLE_CLIENT_ID=your-desktop-client-id.apps.googleusercontent.com --dart-define=GOOGLE_CLIENT_SECRET=your-desktop-client-secret
+  flutter run -d linux --dart-define=GOOGLE_CLIENT_ID=your-desktop-client-id.apps.googleusercontent.com
   ```

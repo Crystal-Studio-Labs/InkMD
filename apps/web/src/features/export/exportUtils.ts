@@ -1,13 +1,32 @@
+export function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function sanitizeExportFilename(title: string): string {
+  const cleaned = title
+    .replace(/\.md$/i, '')
+    .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
+    .replace(/\.{2,}/g, '_')
+    .trim();
+  return cleaned || 'inkmd';
+}
+
 export function exportHtmlFile(title: string, previewElement: HTMLElement | null): void {
   const bodyHtml = previewElement?.innerHTML ?? '';
-  const safeTitle = title.replace(/\.md$/i, '') || 'inkmd';
+  const safeTitle = sanitizeExportFilename(title);
+  const escapedTitle = escapeHtml(safeTitle);
 
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${safeTitle}</title>
+  <title>${escapedTitle}</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, 'Inter', sans-serif; background: #121212; color: #d4d4d4; max-width: 820px; margin: 40px auto; padding: 0 24px; line-height: 1.7; }
