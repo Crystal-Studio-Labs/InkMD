@@ -1,6 +1,12 @@
-import React from 'react';
-import { Settings, X, Palette, Type, Shield, ExternalLink, FilePlus2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { Settings, X, Palette, Type, Shield, ExternalLink, FilePlus2, RefreshCw } from 'lucide-react';
 import { INK_THEMES, type InkTheme } from '../../core/theme';
+import {
+  WEB_APP_VERSION,
+  GITHUB_RELEASES_URL,
+  fetchLatestGitHubRelease,
+  type WebReleaseCheckResult,
+} from '../updater/githubReleaseCheck';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -31,7 +37,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleSyncScroll,
   onRestoreWelcomeNote,
 }) => {
+  const [releaseState, setReleaseState] = useState<WebReleaseCheckResult | null>(null);
+  const [checkingRelease, setCheckingRelease] = useState(false);
+
   if (!isOpen) return null;
+
+  const handleCheckRelease = async () => {
+    setCheckingRelease(true);
+    const res = await fetchLatestGitHubRelease({ force: true });
+    setReleaseState(res);
+    setCheckingRelease(false);
+  };
 
   return (
     <div
@@ -170,6 +186,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </div>
 
+            <div className="rounded-md border border-[var(--border-color)] bg-[var(--bg-body)] p-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-semibold text-[var(--heading-color)] text-[11px]">
+                  Desktop &amp; Mobile Releases (v{WEB_APP_VERSION})
+                </div>
+                <div className="text-[10px] font-mono text-[var(--text-muted)] truncate mt-0.5">
+                  {releaseState == null
+                    ? 'Check GitHub Releases for native APK / Windows / Linux builds'
+                    : releaseState.status === 'error'
+                    ? releaseState.errorMessage
+                    : releaseState.status === 'update-available' && releaseState.release
+                    ? `Latest v${releaseState.release.normalizedVersion} available on GitHub`
+                    : `Up to date with GitHub v${releaseState.release?.normalizedVersion ?? WEB_APP_VERSION}`}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={checkingRelease}
+                  onClick={handleCheckRelease}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-[var(--border-color)] hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-50 text-[11px] font-medium transition-colors"
+                >
+                  <RefreshCw size={11} className={checkingRelease ? 'animate-spin' : ''} />
+                  <span>{checkingRelease ? 'Checking' : 'Check Releases'}</span>
+                </button>
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-3 text-[11px]">
               <a
                 href="https://github.com/Crystal-Studio-Labs/InkMD"
@@ -178,6 +222,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
               >
                 GitHub Repo <ExternalLink size={11} />
+              </a>
+              <a
+                href={releaseState?.release?.htmlUrl ?? GITHUB_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
+              >
+                Downloads {releaseState?.release ? `(v${releaseState.release.normalizedVersion})` : '(Releases)'} <ExternalLink size={11} />
               </a>
               <a
                 href="https://github.com/Crystal-Studio-Labs/InkMD/blob/main/LICENSE"
