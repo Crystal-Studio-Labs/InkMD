@@ -4,8 +4,8 @@
 
 # 🖋️ InkMD
 
-**A blazing-fast, local-first Markdown editor with Modern Retro aesthetics.**  
-Powered by **React 19**, **CodeMirror 6**, **Flutter**, and **two-way Google Drive sync**.
+**A blazing-fast, local-first Modern Markdown Editor built for speed and clarity.**  
+Developed by **Crystal Studio Labs** using **React 19**, **CodeMirror 6**, **Flutter**, and **two-way Google Drive sync**.
 
 <p>
   <a href="#-features">Features</a> •
@@ -56,7 +56,7 @@ Powered by **React 19**, **CodeMirror 6**, **Flutter**, and **two-way Google Dri
 
 - **CodeMirror 6 + Slash Menu** — Virtualized editing, code folding, inline find/replace (`Ctrl+F`), smart Markdown shortcuts (`Ctrl+B`, `Ctrl+I`, `Tab`), and **`/` slash commands** (`/table`, `/mermaid`, `/math`, `/note`, `/tip`, `/warning`, `/task`).
 - **Full Modern Markdown** — CommonMark + GitHub-Flavored Markdown (tables, footnotes, emoji shortcodes, interactive preview task checkboxes), **KaTeX** math (`$...$` / `$$...$$`), **lazy-loaded Mermaid** diagrams with SVG export, **Obsidian-style callouts**, and **YAML frontmatter** cards.
-- **Multi-Tab Workspace & Themes** — Open multiple notes simultaneously in tabs, switch between **Split / Editor / Preview / Zen** view modes, and toggle **Modern Retro Dark** & **Clean Light** themes.
+- **Multi-Tab Workspace & Themes** — Open multiple notes simultaneously in tabs, switch between **Split / Editor / Preview / Zen** view modes, delete/rename files cleanly, and switch across 4 themes (**Paper Light** default, **Midnight Dark**, **Nordic Slate**, **Sepia Warm**) inside the **Settings & About** panel.
 - **Vault, Exports & Offline PWA** — IndexedDB multi-document vault, clickable **Outline** heading tree, keyboard-navigable **Command Palette (`Ctrl+K`)**, drag-and-drop `.md`, File System Access API, `.md` / `.html` / Print-to-PDF exports, and Service Worker caching.
 - **Two-Way Google Drive Sync** — Conflict-safe synchronization (`drive.file` scope) that preserves both versions (`<title> (conflict ...).md`) if edited offline on multiple devices.
 
@@ -168,11 +168,11 @@ InkMD/
 │   ├── web/                    # React 19 + Vite 6 + CodeMirror 6 PWA
 │   │   ├── src/app/            # App orchestrator
 │   │   ├── src/core/           # Theme & platform utilities
-│   │   ├── src/features/       # editor/, preview/, vault/, sync/, export/
+│   │   ├── src/features/       # editor/, preview/, settings/, vault/, sync/, export/
 │   │   └── tests/              # Vitest unit tests
 │   └── flutter/                # Cross-platform Flutter client
-│       ├── lib/core/           # Retro Dark & Clean Light themes
-│       ├── lib/features/       # editor/, preview/, vault/, sync/
+│       ├── lib/core/           # 4 themes (Paper Light default, Midnight, Nordic, Sepia)
+│       ├── lib/features/       # editor/, preview/, settings/, vault/, onboarding/, sync/
 │       └── test/               # Flutter unit & widget tests
 ├── assets/                     # Preview screenshots
 ├── docs/                       # Google Drive setup guide
