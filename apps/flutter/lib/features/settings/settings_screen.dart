@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/app_info.dart';
 import '../../core/theme.dart';
+import '../updater/github_updater_service.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   final InkColorTheme activeTheme;
   final double fontSize;
   final String? workspacePath;
@@ -14,6 +16,9 @@ class SettingsScreen extends StatelessWidget {
   final Future<void> Function() onChooseStorageFolder;
   final VoidCallback onOpenDriveSync;
   final VoidCallback onReplayTutorial;
+  final UpdateCheckResult? initialUpdateResult;
+  final Future<UpdateCheckResult> Function()? onCheckUpdates;
+  final Future<void> Function(UpdateCheckResult result)? onOpenUpdateDialog;
 
   const SettingsScreen({
     super.key,
@@ -28,7 +33,28 @@ class SettingsScreen extends StatelessWidget {
     required this.onChooseStorageFolder,
     required this.onOpenDriveSync,
     required this.onReplayTutorial,
+    this.initialUpdateResult,
+    this.onCheckUpdates,
+    this.onOpenUpdateDialog,
   });
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late InkColorTheme _selectedTheme;
+  late double _fontSize;
+  UpdateCheckResult? _updateResult;
+  bool _checkingUpdates = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedTheme = widget.activeTheme;
+    _fontSize = widget.fontSize;
+    _updateResult = widget.initialUpdateResult;
+  }
 
   Future<void> _openUrl(String url) async {
     final uri = Uri.tryParse(url);
@@ -37,9 +63,40 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _handleCheckUpdates() async {
+    if (widget.onCheckUpdates == null || _checkingUpdates) return;
+    setState(() => _checkingUpdates = true);
+    final res = await widget.onCheckUpdates!();
+    if (!mounted) return;
+    setState(() {
+      _checkingUpdates = false;
+      _updateResult = res;
+    });
+    if (res.hasUpdate && widget.onOpenUpdateDialog != null) {
+      await widget.onOpenUpdateDialog!(res);
+    }
+  }
+
+  String _formatUpdateSubtitle() {
+    final res = _updateResult;
+    if (res == null) return 'Installed: v${InkAppInfo.version} · GitHub Releases';
+    switch (res.outcome) {
+      case UpdateCheckOutcome.updateAvailable:
+        return 'New version v${res.release!.normalizedVersion} is available';
+      case UpdateCheckOutcome.upToDate:
+        return 'Up to date (v${InkAppInfo.version})';
+      case UpdateCheckOutcome.skippedByUser:
+        return 'Skipped v${res.release?.normalizedVersion ?? ''} · Tap Check Now to inspect';
+      case UpdateCheckOutcome.skippedByCooldown:
+        return 'Checked recently · v${InkAppInfo.version}';
+      case UpdateCheckOutcome.error:
+        return res.errorMessage ?? 'Unable to reach GitHub Releases';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final spec = InkMdThemes.specOf(activeTheme);
+    final spec = InkMdThemes.specOf(_selectedTheme);
 
     return Scaffold(
       backgroundColor: spec.background,
@@ -70,7 +127,7 @@ class SettingsScreen extends StatelessWidget {
                 itemCount: InkMdThemes.all.length,
                 itemBuilder: (_, idx) {
                   final option = InkMdThemes.all[idx];
-                  final selected = option.id == activeTheme;
+                  final selected = option.id == _selectedTheme;
                   return Material(
                     color: spec.surface,
                     shape: RoundedRectangleBorder(
@@ -82,7 +139,10 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: () => onChangeTheme(option.id),
+                      onTap: () {
+                        setState(() => _selectedTheme = option.id);
+                        widget.onChangeTheme(option.id);
+                      },
                       child: Padding(
                         padding: const EdgeInsets.all(12),
                         child: Row(
@@ -158,18 +218,21 @@ class SettingsScreen extends StatelessWidget {
                       children: [
                         Text('Editor Font Size', style: TextStyle(color: spec.heading, fontWeight: FontWeight.w600, fontSize: 13)),
                         Text(
-                          '${fontSize.round()} px',
+                          '${_fontSize.round()} px',
                           style: TextStyle(color: spec.accent, fontFamily: 'monospace', fontWeight: FontWeight.bold, fontSize: 12),
                         ),
                       ],
                     ),
                     Slider(
-                      value: fontSize,
+                      value: _fontSize,
                       min: 12,
                       max: 20,
                       divisions: 8,
                       activeColor: spec.accent,
-                      onChanged: onChangeFontSize,
+                      onChanged: (next) {
+                        setState(() => _fontSize = next);
+                        widget.onChangeFontSize(next);
+                      },
                     ),
                   ],
                 ),
@@ -190,13 +253,13 @@ class SettingsScreen extends StatelessWidget {
                       leading: Icon(Icons.folder_outlined, color: spec.accent),
                       title: Text('Offline Notes Folder', style: TextStyle(color: spec.heading, fontSize: 13, fontWeight: FontWeight.w600)),
                       subtitle: Text(
-                        workspacePath ?? 'Default local app vault ($docCount notes)',
+                        widget.workspacePath ?? 'Default local app vault (${widget.docCount} notes)',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: spec.textMuted, fontFamily: 'monospace', fontSize: 11),
                       ),
                       trailing: TextButton(
-                        onPressed: onChooseStorageFolder,
+                        onPressed: widget.onChooseStorageFolder,
                         child: Text('Choose', style: TextStyle(color: spec.accent)),
                       ),
                     ),
@@ -205,16 +268,50 @@ class SettingsScreen extends StatelessWidget {
                       leading: Icon(Icons.cloud_outlined, color: spec.accent),
                       title: Text('Google Drive Sync', style: TextStyle(color: spec.heading, fontSize: 13, fontWeight: FontWeight.w600)),
                       subtitle: Text(
-                        driveConnected
-                            ? 'Connected${driveEmail != null ? ' ($driveEmail)' : ''}'
+                        widget.driveConnected
+                            ? 'Connected${widget.driveEmail != null ? ' (${widget.driveEmail})' : ''}'
                             : 'Not connected · Optional least-privilege drive.file sync',
                         style: TextStyle(color: spec.textMuted, fontSize: 11),
                       ),
                       trailing: const Icon(Icons.chevron_right, size: 18),
                       onTap: () {
                         Navigator.pop(context);
-                        onOpenDriveSync();
+                        widget.onOpenDriveSync();
                       },
+                    ),
+                    Divider(height: 1, color: spec.border),
+                    ListTile(
+                      leading: Icon(Icons.system_update_outlined, color: spec.accent),
+                      title: Text('App Updates', style: TextStyle(color: spec.heading, fontSize: 13, fontWeight: FontWeight.w600)),
+                      subtitle: Text(
+                        _formatUpdateSubtitle(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: _updateResult?.hasUpdate == true ? spec.accent : spec.textMuted,
+                          fontSize: 11,
+                        ),
+                      ),
+                      trailing: _checkingUpdates
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: spec.accent),
+                            )
+                          : (_updateResult?.hasUpdate == true && widget.onOpenUpdateDialog != null
+                              ? FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: spec.accent,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  ),
+                                  onPressed: () => widget.onOpenUpdateDialog!(_updateResult!),
+                                  child: const Text('Update', style: TextStyle(fontSize: 12)),
+                                )
+                              : TextButton(
+                                  onPressed: widget.onCheckUpdates != null ? _handleCheckUpdates : null,
+                                  child: Text('Check Now', style: TextStyle(color: spec.accent)),
+                                )),
                     ),
                     Divider(height: 1, color: spec.border),
                     ListTile(
@@ -224,7 +321,7 @@ class SettingsScreen extends StatelessWidget {
                       trailing: const Icon(Icons.chevron_right, size: 18),
                       onTap: () {
                         Navigator.pop(context);
-                        onReplayTutorial();
+                        widget.onReplayTutorial();
                       },
                     ),
                   ],
@@ -262,7 +359,7 @@ class SettingsScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'InkMD v1.0.0',
+                                'InkMD v${InkAppInfo.version}',
                                 style: TextStyle(color: spec.heading, fontSize: 16, fontWeight: FontWeight.bold),
                               ),
                               Text(
@@ -300,6 +397,12 @@ class SettingsScreen extends StatelessWidget {
                           borderColor: spec.border,
                           textColor: spec.textPrimary,
                           onTap: () => _openUrl('https://github.com/Crystal-Studio-Labs/InkMD'),
+                        ),
+                        _LinkChip(
+                          label: 'Releases',
+                          borderColor: spec.border,
+                          textColor: spec.textPrimary,
+                          onTap: () => _openUrl(InkAppInfo.releasesPageUrl),
                         ),
                         _LinkChip(
                           label: 'PolyForm Noncommercial 1.0.0',

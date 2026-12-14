@@ -12,7 +12,10 @@ void main() {
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(
-      const InkMdApp(vaultService: LocalVaultService(enableDiskIo: false)),
+      const InkMdApp(
+        vaultService: LocalVaultService(enableDiskIo: false),
+        enableUpdateCheck: false,
+      ),
     );
 
     expect(find.byType(SplashScreen), findsOneWidget);
@@ -45,6 +48,7 @@ void main() {
       const InkMdApp(
         skipSplash: true,
         vaultService: LocalVaultService(enableDiskIo: false),
+        enableUpdateCheck: false,
       ),
     );
     await tester.pumpAndSettle();

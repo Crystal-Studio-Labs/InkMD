@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +14,8 @@ import '../features/preview/markdown_preview.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/sync/drive_connect_dialog.dart';
 import '../features/sync/google_drive_sync.dart';
+import '../features/updater/github_updater_service.dart';
+import '../features/updater/update_dialog.dart';
 import '../features/vault/ink_document.dart';
 import '../features/vault/local_vault_service.dart';
 
@@ -22,8 +25,16 @@ enum _AppStage { splash, tutorial, workspace }
 class InkMdApp extends StatefulWidget {
   final bool skipSplash;
   final LocalVaultService? vaultService;
+  final GitHubUpdaterService? updaterService;
+  final bool enableUpdateCheck;
 
-  const InkMdApp({super.key, this.skipSplash = false, this.vaultService});
+  const InkMdApp({
+    super.key,
+    this.skipSplash = false,
+    this.vaultService,
+    this.updaterService,
+    this.enableUpdateCheck = true,
+  });
 
   @override
   State<InkMdApp> createState() => _InkMdAppState();
@@ -35,6 +46,7 @@ class _InkMdAppState extends State<InkMdApp> {
   static const _onboardingKey = 'inkmd_onboarding_done';
 
   late final LocalVaultService _vaultService;
+  late final GitHubUpdaterService _updaterService;
 
   InkColorTheme _colorTheme = InkMdThemes.defaultTheme;
   double _fontSize = 14.0;
@@ -46,6 +58,7 @@ class _InkMdAppState extends State<InkMdApp> {
   void initState() {
     super.initState();
     _vaultService = widget.vaultService ?? const LocalVaultService();
+    _updaterService = widget.updaterService ?? GitHubUpdaterService();
     if (widget.skipSplash) {
       _stage = _AppStage.workspace;
     }
@@ -134,6 +147,8 @@ class _InkMdAppState extends State<InkMdApp> {
         fontSize: _fontSize,
         workspacePath: _workspacePath,
         vaultService: _vaultService,
+        updaterService: _updaterService,
+        enableUpdateCheck: widget.enableUpdateCheck,
         onChangeTheme: _changeColorTheme,
         onCycleTheme: _cycleColorTheme,
         onChangeFontSize: _changeFontSize,
@@ -156,6 +171,8 @@ class EditorScreen extends StatefulWidget {
   final double fontSize;
   final String? workspacePath;
   final LocalVaultService vaultService;
+  final GitHubUpdaterService updaterService;
+  final bool enableUpdateCheck;
   final ValueChanged<InkColorTheme> onChangeTheme;
   final VoidCallback onCycleTheme;
   final ValueChanged<double> onChangeFontSize;
@@ -168,6 +185,8 @@ class EditorScreen extends StatefulWidget {
     required this.fontSize,
     required this.workspacePath,
     required this.vaultService,
+    required this.updaterService,
+    this.enableUpdateCheck = true,
     required this.onChangeTheme,
     required this.onCycleTheme,
     required this.onChangeFontSize,
@@ -199,22 +218,60 @@ class _EditorScreenState extends State<EditorScreen> {
   int _cursorCol = 1;
   int _wordCount = 0;
   Timer? _debounceTimer;
+  Timer? _updateTimer;
+  UpdateCheckResult? _latestUpdateResult;
 
   @override
   void initState() {
     super.initState();
     _controller.addListener(_onCursorOrSelectionChanged);
     _loadVault();
+    if (widget.enableUpdateCheck && !kIsWeb) {
+      _updateTimer = Timer(const Duration(seconds: 2), _runSilentUpdateCheck);
+    }
   }
 
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _updateTimer?.cancel();
     _controller.removeListener(_onCursorOrSelectionChanged);
     _controller.dispose();
     _titleController.dispose();
     _undoController.dispose();
     super.dispose();
+  }
+
+  Future<void> _runSilentUpdateCheck() async {
+    final result = await widget.updaterService.checkForUpdates(force: false);
+    if (!mounted) return;
+    if (result.outcome == UpdateCheckOutcome.updateAvailable ||
+        result.outcome == UpdateCheckOutcome.upToDate) {
+      setState(() => _latestUpdateResult = result);
+    }
+    if (result.hasUpdate && result.release != null) {
+      await _openUpdateDialog(result);
+    }
+  }
+
+  Future<UpdateCheckResult> _manualCheckUpdates() async {
+    final result = await widget.updaterService.checkForUpdates(force: true);
+    if (mounted) {
+      setState(() => _latestUpdateResult = result);
+    }
+    return result;
+  }
+
+  Future<void> _openUpdateDialog(UpdateCheckResult result) async {
+    final release = result.release;
+    if (release == null || !mounted) return;
+    await showGitHubUpdateDialog(
+      context: context,
+      themeSpec: InkMdThemes.specOf(widget.activeTheme),
+      updaterService: widget.updaterService,
+      release: release,
+      matchedAsset: result.matchedAsset,
+    );
   }
 
   void _onCursorOrSelectionChanged() {
@@ -511,6 +568,9 @@ class _EditorScreenState extends State<EditorScreen> {
           },
           onOpenDriveSync: _openDriveModal,
           onReplayTutorial: widget.onReplayTutorial,
+          initialUpdateResult: _latestUpdateResult,
+          onCheckUpdates: _manualCheckUpdates,
+          onOpenUpdateDialog: _openUpdateDialog,
         ),
       ),
     );
@@ -701,6 +761,19 @@ class _EditorScreenState extends State<EditorScreen> {
               ListTile(
                 leading: Icon(Icons.settings_outlined, size: 18, color: spec.textSecondary),
                 title: Text('Settings & About', style: TextStyle(fontSize: 13, color: spec.textPrimary)),
+                trailing: _latestUpdateResult?.hasUpdate == true
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: spec.accent.withAlpha(28),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          'v${_latestUpdateResult!.release!.normalizedVersion}',
+                          style: TextStyle(color: spec.accent, fontSize: 10, fontWeight: FontWeight.bold),
+                        ),
+                      )
+                    : null,
                 onTap: () {
                   Navigator.pop(context);
                   _openSettings();
@@ -826,9 +899,29 @@ class _EditorScreenState extends State<EditorScreen> {
               tooltip: 'Theme: ${spec.label}',
             ),
             IconButton(
-              icon: const Icon(Icons.settings_outlined, size: 19),
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(Icons.settings_outlined, size: 19),
+                  if (_latestUpdateResult?.hasUpdate == true)
+                    Positioned(
+                      right: -2,
+                      top: -2,
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: spec.accent,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
               onPressed: _openSettings,
-              tooltip: 'Settings & About',
+              tooltip: _latestUpdateResult?.hasUpdate == true
+                  ? 'Settings & About (Update available!)'
+                  : 'Settings & About',
             ),
             IconButton(icon: const Icon(Icons.folder_open, size: 20), onPressed: _openLocalFile, tooltip: 'Open .md'),
             IconButton(
