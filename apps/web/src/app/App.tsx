@@ -34,6 +34,7 @@ import {
   requestDriveAuth,
   runTwoWaySync,
 } from '../features/sync/googleDriveSync';
+import { DriveConnectModal } from '../features/sync/DriveConnectModal';
 
 const App: React.FC = () => {
   const [theme, setTheme] = useState<InkTheme>(() => getInitialTheme());
@@ -49,6 +50,7 @@ const App: React.FC = () => {
   const [syncScroll, setSyncScroll] = useState(true);
   const [zenMode, setZenMode] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [driveModalOpen, setDriveModalOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, col: 1 });
   const [syncState, setSyncState] = useState<{
@@ -387,7 +389,7 @@ const App: React.FC = () => {
             <div className="flex items-center">
               <button
                 type="button"
-                onClick={handleDriveSync}
+                onClick={() => setDriveModalOpen(true)}
                 className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium border transition-colors ${
                   syncState.status === 'synced'
                     ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-500'
@@ -578,6 +580,19 @@ const App: React.FC = () => {
       )}
 
       <CommandPalette isOpen={paletteOpen} onClose={() => setPaletteOpen(false)} actions={commandActions} />
+      <DriveConnectModal
+        isOpen={driveModalOpen}
+        connected={syncState.connected}
+        syncStatus={syncState.status}
+        message={syncState.message}
+        hasClientId={Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID)}
+        onClose={() => setDriveModalOpen(false)}
+        onSync={handleDriveSync}
+        onDisconnect={() => {
+          clearDriveToken();
+          setSyncState({ status: 'idle', connected: false, message: 'Disconnected Google Drive' });
+        }}
+      />
     </div>
   );
 };

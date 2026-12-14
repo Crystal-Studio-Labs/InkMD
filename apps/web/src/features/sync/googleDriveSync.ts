@@ -5,6 +5,19 @@ const UPLOAD_API = 'https://www.googleapis.com/upload/drive/v3';
 const FOLDER_NAME = 'InkMD';
 const TOKEN_STORAGE_KEY = 'inkmd_gdrive_token';
 
+export function escapeDriveQueryValue(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+export function sanitizeDriveFilename(name: string): string {
+  const cleaned = name
+    .replace(/\.md$/i, '')
+    .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
+    .replace(/\.{2,}/g, '_')
+    .trim();
+  return cleaned || 'untitled';
+}
+
 export interface DriveFileMeta {
   id: string;
   name: string;
@@ -86,10 +99,11 @@ export function reconcileDocuments(
 }
 
 export function getStoredDriveToken(): string | null {
-  return localStorage.getItem(TOKEN_STORAGE_KEY);
+  return sessionStorage.getItem(TOKEN_STORAGE_KEY);
 }
 
 export function clearDriveToken(): void {
+  sessionStorage.removeItem(TOKEN_STORAGE_KEY);
   localStorage.removeItem(TOKEN_STORAGE_KEY);
 }
 
@@ -134,7 +148,7 @@ export async function requestDriveAuth(clientId: string): Promise<string> {
           reject(new Error(response.error || 'Failed to obtain Google Drive token'));
           return;
         }
-        localStorage.setItem(TOKEN_STORAGE_KEY, response.access_token);
+        sessionStorage.setItem(TOKEN_STORAGE_KEY, response.access_token);
         resolve(response.access_token);
       },
     });
@@ -144,8 +158,9 @@ export async function requestDriveAuth(clientId: string): Promise<string> {
 }
 
 async function ensureInkMdFolder(token: string): Promise<string> {
+  const escapedFolder = escapeDriveQueryValue(FOLDER_NAME);
   const query = encodeURIComponent(
-    `name='${FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
+    `name='${escapedFolder}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
   );
   const res = await fetch(`${DRIVE_API}/files?q=${query}&fields=files(id,name)`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -175,7 +190,8 @@ async function ensureInkMdFolder(token: string): Promise<string> {
 }
 
 async function listRemoteFiles(token: string, folderId: string): Promise<DriveFileMeta[]> {
-  const query = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+  const escapedFolderId = escapeDriveQueryValue(folderId);
+  const query = encodeURIComponent(`'${escapedFolderId}' in parents and trashed=false`);
   const res = await fetch(
     `${DRIVE_API}/files?q=${query}&fields=files(id,name,modifiedTime,md5Checksum)&pageSize=200`,
     { headers: { Authorization: `Bearer ${token}` } }
@@ -204,7 +220,8 @@ async function uploadFile(
   content: string,
   existingId?: string
 ): Promise<DriveFileMeta> {
-  const safeName = filename.endsWith('.md') ? filename : `${filename}.md`;
+  const safeBase = sanitizeDriveFilename(filename);
+  const safeName = `${safeBase}.md`;
   const metadata = existingId
     ? { name: safeName }
     : { name: safeName, parents: [folderId], mimeType: 'text/markdown' };
@@ -279,7 +296,7 @@ export async function runTwoWaySync(
       pulled++;
     } else if (op.type === 'download-new') {
       const content = await downloadFileContent(token, op.remoteFile.id);
-      const baseTitle = op.remoteFile.name.replace(/\.md$/i, '');
+      const baseTitle = sanitizeDriveFilename(op.remoteFile.name);
       const doc = createNewDocument(baseTitle, content);
       doc.updatedAt = op.remoteFile.modifiedTime;
       doc.driveFileId = op.remoteFile.id;
@@ -290,7 +307,7 @@ export async function runTwoWaySync(
     } else if (op.type === 'conflict-keep-both') {
       const remoteContent = await downloadFileContent(token, op.remoteFile.id);
       const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
-      const conflictTitle = `${op.localDoc.title.replace(/\.md$/i, '')} (conflict ${stamp})`;
+      const conflictTitle = `${sanitizeDriveFilename(op.localDoc.title)} (conflict ${stamp})`;
       const conflictDoc = createNewDocument(conflictTitle, remoteContent);
       resultDocs.push(conflictDoc);
 
