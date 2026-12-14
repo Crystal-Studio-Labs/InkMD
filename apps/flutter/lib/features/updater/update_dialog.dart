@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_info.dart';
 import '../../core/theme.dart';
+import '../preview/markdown_preview.dart';
 import 'github_updater_service.dart';
 
 Future<void> showGitHubUpdateDialog({
@@ -293,9 +294,12 @@ class _GitHubUpdateDialogState extends State<_GitHubUpdateDialog> {
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: t.border),
                 ),
-                child: Text(
-                  notes,
-                  style: TextStyle(color: t.textSecondary, fontSize: 12, height: 1.5),
+                child: InkMarkdownPreview(
+                  data: notes,
+                  baseFontSize: 12,
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  backgroundColor: Colors.transparent,
                 ),
               ),
               if (_busy || _stageText != null) ...[

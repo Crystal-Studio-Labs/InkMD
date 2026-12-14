@@ -203,66 +203,69 @@ class _CodeBlockBuilder extends MarkdownElementBuilder {
 class InkMarkdownPreview extends StatelessWidget {
   final String data;
   final double baseFontSize;
+  final bool shrinkWrap;
+  final EdgeInsets padding;
+  final Color? backgroundColor;
 
   const InkMarkdownPreview({
     super.key,
     required this.data,
     this.baseFontSize = 15,
+    this.shrinkWrap = false,
+    this.padding = const EdgeInsets.all(24),
+    this.backgroundColor,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final surface = theme.colorScheme.surface;
+    final surface = backgroundColor ?? theme.colorScheme.surface;
     final primary = theme.colorScheme.primary;
     final textPrimary = theme.colorScheme.onSurface;
     final headingColor = isDark ? Colors.white : const Color(0xFF0F172A);
     final border = theme.dividerColor;
     final codeBg = isDark ? const Color(0xFF262626) : const Color(0xFFF1F5F9);
 
-    return Container(
-      color: surface,
-      child: Markdown(
-        data: data,
-        selectable: true,
-        padding: const EdgeInsets.all(24),
-        onTapLink: (text, href, title) {
-          if (href == null) return;
-          final uri = Uri.tryParse(href.trim());
-          if (uri != null && ['http', 'https', 'mailto'].contains(uri.scheme.toLowerCase())) {
-            launchUrl(uri, mode: LaunchMode.externalApplication);
-          }
-        },
-        extensionSet: md.ExtensionSet(
-          [...md.ExtensionSet.gitHubWeb.blockSyntaxes, _BlockMathSyntax()],
-          [
-            ...md.ExtensionSet.gitHubWeb.inlineSyntaxes,
-            _InlineMathSyntax(),
-            _SuperscriptSyntax(),
-            _SubscriptSyntax(),
-          ],
-        ),
-        builders: {
-          'code': _CodeBlockBuilder(),
-          'supScript': _ScriptBuilder(isSubscript: false, textColor: textPrimary),
-          'subScript': _ScriptBuilder(isSubscript: true, textColor: textPrimary),
-          'latexBlock': _MathBuilder(
-            isBlock: true,
-            textColor: textPrimary,
-            blockBg: theme.scaffoldBackgroundColor,
-            borderColor: border,
-            accentColor: primary,
-          ),
-          'latexInline': _MathBuilder(
-            isBlock: false,
-            textColor: textPrimary,
-            blockBg: theme.scaffoldBackgroundColor,
-            borderColor: border,
-            accentColor: primary,
-          ),
-        },
-        styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+    void handleTapLink(String text, String? href, String title) {
+      if (href == null) return;
+      final uri = Uri.tryParse(href.trim());
+      if (uri != null && ['http', 'https', 'mailto'].contains(uri.scheme.toLowerCase())) {
+        launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+    }
+
+    final extensionSet = md.ExtensionSet(
+      [...md.ExtensionSet.gitHubWeb.blockSyntaxes, _BlockMathSyntax()],
+      [
+        ...md.ExtensionSet.gitHubWeb.inlineSyntaxes,
+        _InlineMathSyntax(),
+        _SuperscriptSyntax(),
+        _SubscriptSyntax(),
+      ],
+    );
+
+    final builders = <String, MarkdownElementBuilder>{
+      'code': _CodeBlockBuilder(),
+      'supScript': _ScriptBuilder(isSubscript: false, textColor: textPrimary),
+      'subScript': _ScriptBuilder(isSubscript: true, textColor: textPrimary),
+      'latexBlock': _MathBuilder(
+        isBlock: true,
+        textColor: textPrimary,
+        blockBg: theme.scaffoldBackgroundColor,
+        borderColor: border,
+        accentColor: primary,
+      ),
+      'latexInline': _MathBuilder(
+        isBlock: false,
+        textColor: textPrimary,
+        blockBg: theme.scaffoldBackgroundColor,
+        borderColor: border,
+        accentColor: primary,
+      ),
+    };
+
+    final styleSheet = MarkdownStyleSheet.fromTheme(theme).copyWith(
           p: TextStyle(color: textPrimary, fontSize: baseFontSize, height: 1.7),
           h1: TextStyle(color: headingColor, fontSize: baseFontSize + 13, fontWeight: FontWeight.bold),
           h2: TextStyle(color: headingColor, fontSize: baseFontSize + 7, fontWeight: FontWeight.bold),
@@ -295,8 +298,33 @@ class InkMarkdownPreview extends StatelessWidget {
           horizontalRuleDecoration: BoxDecoration(
             border: Border(top: BorderSide(color: border, width: 1)),
           ),
-        ),
-      ),
+        );
+
+    return Container(
+      color: surface,
+      child: shrinkWrap
+          ? Padding(
+              padding: padding,
+              child: MarkdownBody(
+                data: data,
+                selectable: true,
+                shrinkWrap: true,
+                fitContent: false,
+                onTapLink: handleTapLink,
+                extensionSet: extensionSet,
+                builders: builders,
+                styleSheet: styleSheet,
+              ),
+            )
+          : Markdown(
+              data: data,
+              selectable: true,
+              padding: padding,
+              onTapLink: handleTapLink,
+              extensionSet: extensionSet,
+              builders: builders,
+              styleSheet: styleSheet,
+            ),
     );
   }
 }

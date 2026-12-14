@@ -275,7 +275,7 @@ void main() {
     const release = GitHubRelease(
       tagName: 'v1.3.0',
       title: 'InkMD v1.3.0',
-      body: 'Desktop Setup Wizard build.',
+      body: '## Highlights\n\n- **Desktop Setup Wizard** (`-Setup.run`)\n\n---\n\n```bash\nsha256sum -c SHA256SUMS.txt\n```',
       htmlUrl: 'https://github.com/Crystal-Studio-Labs/InkMD/releases/tag/v1.3.0',
       publishedAt: null,
       prerelease: false,
@@ -326,6 +326,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open Dialog'));
     await tester.pumpAndSettle();
+
+    expect(find.text('Highlights', findRichText: true), findsOneWidget);
+    expect(find.textContaining('## Highlights'), findsNothing);
 
     await tester.tap(find.text('Download & Verify'));
     await tester.pump();
