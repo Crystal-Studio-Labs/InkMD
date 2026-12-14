@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback, useDeferredVa
 import {
   Download, FileText, ChevronRight, ChevronDown,
   ListTree, FolderOpen, Minimize2, Cloud, Command,
-  Printer, FileCode, LogOut, Copy, Palette, Settings, RefreshCw, X
+  Printer, FileCode, LogOut, Copy, Palette, Settings
 } from 'lucide-react';
 import { IconBtn } from '../components/IconBtn';
 import { CommandPalette, type CommandAction } from '../components/CommandPalette';
@@ -53,7 +53,6 @@ const App: React.FC = () => {
   const [zenMode, setZenMode] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [pwaUpdateReady, setPwaUpdateReady] = useState(false);
   const [driveModalOpen, setDriveModalOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [fontSize, setFontSize] = useState<number>(() => Number(localStorage.getItem('inkmd_font_size')) || 14);
@@ -102,12 +101,6 @@ const App: React.FC = () => {
       setActiveDocId(activeId);
       setOpenTabIds([activeId]);
     });
-  }, []);
-
-  useEffect(() => {
-    const onPwaUpdate = () => setPwaUpdateReady(true);
-    window.addEventListener('inkmd:pwa-update', onPwaUpdate);
-    return () => window.removeEventListener('inkmd:pwa-update', onPwaUpdate);
   }, []);
 
   const activeDoc = useMemo(
@@ -687,28 +680,6 @@ const App: React.FC = () => {
           setSyncState({ status: 'idle', connected: false, message: 'Disconnected Google Drive' });
         }}
       />
-
-      {pwaUpdateReady && (
-        <div className="no-print fixed bottom-10 right-4 z-40 flex items-center gap-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-panel)] px-3.5 py-2.5 shadow-xl text-xs">
-          <RefreshCw size={14} className="text-[var(--accent)] shrink-0" />
-          <span className="text-[var(--text-primary)] font-medium">New Web version ready</span>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] px-2.5 py-1 text-[11px] font-semibold text-white transition-colors"
-          >
-            Reload
-          </button>
-          <button
-            type="button"
-            onClick={() => setPwaUpdateReady(false)}
-            className="p-0.5 text-[var(--text-muted)] hover:text-[var(--heading-color)]"
-            title="Dismiss"
-          >
-            <X size={13} />
-          </button>
-        </div>
-      )}
     </div>
   );
 };

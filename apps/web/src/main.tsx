@@ -5,28 +5,8 @@ import './index.css';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    const hadController = Boolean(navigator.serviceWorker.controller);
-    navigator.serviceWorker
-      .register('/sw.js')
-      .then((reg) => {
-        reg.addEventListener('updatefound', () => {
-          const installing = reg.installing;
-          if (!installing) return;
-          installing.addEventListener('statechange', () => {
-            if (installing.state === 'installed' && hadController) {
-              window.dispatchEvent(new CustomEvent('inkmd:pwa-update'));
-            }
-          });
-        });
-      })
-      .catch(() => {
-        // Offline registration failed silently in restricted contexts
-      });
-
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (hadController) {
-        window.dispatchEvent(new CustomEvent('inkmd:pwa-update'));
-      }
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Offline registration failed silently in restricted contexts
     });
   });
 }
