@@ -94,3 +94,20 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ runner.temp }}/InkMD-${{ github.ref_name }}-Windows-x64.zip
+
+  checksums:
+    name: Generate & Upload SHA256SUMS.txt
+    needs: [web-and-linux-android, windows]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download release assets and compute SHA-256 sums
+        run: |
+          mkdir -p /tmp/release-assets
+          gh release download "${{ github.ref_name }}" --repo "${{ github.repository }}" --dir /tmp/release-assets --pattern "InkMD-*"
+          (cd /tmp/release-assets && sha256sum InkMD-* > SHA256SUMS.txt)
+      - name: Upload SHA256SUMS.txt to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: /tmp/release-assets/SHA256SUMS.txt
