@@ -212,12 +212,21 @@ ReleaseAsset? selectPlatformAsset(
 
   if (platform == TargetPlatform.windows) {
     for (final asset in valid) {
+      if (asset.name.contains('Windows') && asset.name.endsWith('-Setup.exe')) return asset;
+    }
+    for (final asset in valid) {
       if (asset.name.contains('Windows') && asset.name.endsWith('.zip')) return asset;
     }
     return null;
   }
 
   if (platform == TargetPlatform.linux) {
+    for (final asset in valid) {
+      if (asset.name.contains('Linux') && asset.name.endsWith('-Setup.run')) return asset;
+    }
+    for (final asset in valid) {
+      if (asset.name.contains('Linux') && asset.name.endsWith('.AppImage')) return asset;
+    }
     for (final asset in valid) {
       if (asset.name.contains('Linux') && asset.name.endsWith('.tar.gz')) return asset;
     }
@@ -246,6 +255,7 @@ class GitHubUpdaterService {
   final Future<Directory?> Function()? _downloadDirProvider;
   final Future<bool> Function()? _canInstallProvider;
   final Future<bool> Function(String apkPath)? _androidInstaller;
+  final Future<bool> Function(String installerPath)? _desktopInstaller;
 
   GitHubUpdaterService({
     http.Client? client,
@@ -254,12 +264,57 @@ class GitHubUpdaterService {
     Future<Directory?> Function()? downloadDirProvider,
     Future<bool> Function()? canInstallProvider,
     Future<bool> Function(String apkPath)? androidInstaller,
+    Future<bool> Function(String installerPath)? desktopInstaller,
   })  : _client = client ?? http.Client(),
         _platformOverride = platformOverride,
         _abiProvider = abiProvider,
         _downloadDirProvider = downloadDirProvider,
         _canInstallProvider = canInstallProvider,
-        _androidInstaller = androidInstaller;
+        _androidInstaller = androidInstaller,
+        _desktopInstaller = desktopInstaller;
+
+  bool isRunnableDesktopInstaller(File file) {
+    final lower = file.path.toLowerCase();
+    if (currentPlatform == TargetPlatform.windows) {
+      return lower.endsWith('.exe');
+    }
+    if (currentPlatform == TargetPlatform.linux) {
+      return lower.endsWith('.run') || lower.endsWith('.appimage');
+    }
+    return false;
+  }
+
+  Future<bool> launchDesktopInstaller(File installerFile) async {
+    if (!installerFile.existsSync()) {
+      throw StateError('Installer file not found: ${installerFile.path}');
+    }
+    if (!isRunnableDesktopInstaller(installerFile)) {
+      return false;
+    }
+    if (_desktopInstaller != null) {
+      return _desktopInstaller(installerFile.path);
+    }
+
+    if (currentPlatform == TargetPlatform.windows) {
+      await Process.start(
+        installerFile.path,
+        const [],
+        mode: ProcessStartMode.detached,
+      );
+      return true;
+    }
+
+    if (currentPlatform == TargetPlatform.linux) {
+      await Process.run('chmod', ['+x', installerFile.path]);
+      await Process.start(
+        installerFile.path,
+        const [],
+        mode: ProcessStartMode.detached,
+      );
+      return true;
+    }
+    return false;
+  }
 
   TargetPlatform get currentPlatform => _platformOverride ?? defaultTargetPlatform;
 

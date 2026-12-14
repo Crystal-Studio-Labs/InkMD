@@ -29,28 +29,44 @@ void main() {
     expect(isTrustedGitHubUrl('javascript:alert(1)'), isFalse);
   });
 
-  test('selectPlatformAsset picks ABI APK on Android and archive on Windows/Linux', () {
-    const assets = [
+  test('selectPlatformAsset prefers Setup installers on Windows/Linux and falls back cleanly', () {
+    const installerAssets = [
       ReleaseAsset(name: 'InkMD-v1.1.0-Android-Universal.apk', downloadUrl: 'https://github.com/u.apk', sizeBytes: 60),
       ReleaseAsset(name: 'InkMD-v1.1.0-Android-arm64-v8a.apk', downloadUrl: 'https://github.com/arm64.apk', sizeBytes: 22),
       ReleaseAsset(name: 'InkMD-v1.1.0-Windows-x64.zip', downloadUrl: 'https://github.com/win.zip', sizeBytes: 14),
+      ReleaseAsset(name: 'InkMD-v1.1.0-Windows-x64-Setup.exe', downloadUrl: 'https://github.com/win-setup.exe', sizeBytes: 16),
       ReleaseAsset(name: 'InkMD-v1.1.0-Linux-x64.tar.gz', downloadUrl: 'https://github.com/lin.tar.gz', sizeBytes: 12),
+      ReleaseAsset(name: 'InkMD-v1.1.0-Linux-x64.AppImage', downloadUrl: 'https://github.com/lin.AppImage', sizeBytes: 18),
+      ReleaseAsset(name: 'InkMD-v1.1.0-Linux-x64-Setup.run', downloadUrl: 'https://github.com/lin-setup.run', sizeBytes: 15),
     ];
 
     expect(
-      selectPlatformAsset(assets, TargetPlatform.android, androidAbi: 'arm64-v8a')?.name,
+      selectPlatformAsset(installerAssets, TargetPlatform.android, androidAbi: 'arm64-v8a')?.name,
       equals('InkMD-v1.1.0-Android-arm64-v8a.apk'),
     );
     expect(
-      selectPlatformAsset(assets, TargetPlatform.android, androidAbi: 'unknown-abi')?.name,
+      selectPlatformAsset(installerAssets, TargetPlatform.android, androidAbi: 'unknown-abi')?.name,
       equals('InkMD-v1.1.0-Android-Universal.apk'),
     );
     expect(
-      selectPlatformAsset(assets, TargetPlatform.windows)?.name,
+      selectPlatformAsset(installerAssets, TargetPlatform.windows)?.name,
+      equals('InkMD-v1.1.0-Windows-x64-Setup.exe'),
+    );
+    expect(
+      selectPlatformAsset(installerAssets, TargetPlatform.linux)?.name,
+      equals('InkMD-v1.1.0-Linux-x64-Setup.run'),
+    );
+
+    const archiveOnlyAssets = [
+      ReleaseAsset(name: 'InkMD-v1.1.0-Windows-x64.zip', downloadUrl: 'https://github.com/win.zip', sizeBytes: 14),
+      ReleaseAsset(name: 'InkMD-v1.1.0-Linux-x64.tar.gz', downloadUrl: 'https://github.com/lin.tar.gz', sizeBytes: 12),
+    ];
+    expect(
+      selectPlatformAsset(archiveOnlyAssets, TargetPlatform.windows)?.name,
       equals('InkMD-v1.1.0-Windows-x64.zip'),
     );
     expect(
-      selectPlatformAsset(assets, TargetPlatform.linux)?.name,
+      selectPlatformAsset(archiveOnlyAssets, TargetPlatform.linux)?.name,
       equals('InkMD-v1.1.0-Linux-x64.tar.gz'),
     );
   });
@@ -233,5 +249,99 @@ void main() {
     expect(find.text('v1.0.0 → v1.2.0'), findsOneWidget);
     expect(find.text('InkMD-v1.2.0-Linux-x64.tar.gz'), findsOneWidget);
     expect(find.text('Download & Verify'), findsOneWidget);
+  });
+
+  testWidgets('UpdateDialog verifies Setup.run and exposes Launch Setup Wizard on Linux',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final installerBytes = utf8.encode('#!/bin/sh\necho setup\n');
+    final expectedSha = sha256.convert(installerBytes).toString();
+    final tempDir = Directory.systemTemp.createTempSync('inkmd_setup_dialog_');
+    addTearDown(() {
+      if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+    });
+
+    var launchedInstallerPath = '';
+    final client = MockClient((req) async {
+      if (req.url.path.endsWith('SHA256SUMS.txt')) {
+        return http.Response('$expectedSha  InkMD-v1.3.0-Linux-x64-Setup.run\n', 200);
+      }
+      if (req.url.path.endsWith('InkMD-v1.3.0-Linux-x64-Setup.run')) {
+        return http.Response.bytes(installerBytes, 200);
+      }
+      return http.Response('not found', 404);
+    });
+
+    const release = GitHubRelease(
+      tagName: 'v1.3.0',
+      title: 'InkMD v1.3.0',
+      body: 'Desktop Setup Wizard build.',
+      htmlUrl: 'https://github.com/Crystal-Studio-Labs/InkMD/releases/tag/v1.3.0',
+      publishedAt: null,
+      prerelease: false,
+      draft: false,
+      assets: [
+        ReleaseAsset(
+          name: 'InkMD-v1.3.0-Linux-x64-Setup.run',
+          downloadUrl: 'https://github.com/Crystal-Studio-Labs/InkMD/releases/download/v1.3.0/InkMD-v1.3.0-Linux-x64-Setup.run',
+          sizeBytes: 22,
+        ),
+        ReleaseAsset(
+          name: 'SHA256SUMS.txt',
+          downloadUrl: 'https://github.com/Crystal-Studio-Labs/InkMD/releases/download/v1.3.0/SHA256SUMS.txt',
+          sizeBytes: 100,
+        ),
+      ],
+    );
+
+    final updater = GitHubUpdaterService(
+      client: client,
+      platformOverride: TargetPlatform.linux,
+      downloadDirProvider: () async => tempDir,
+      desktopInstaller: (path) async {
+        launchedInstallerPath = path;
+        return true;
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: InkMdThemes.specOf(InkColorTheme.paperLight).toThemeData(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => TextButton(
+              onPressed: () => showGitHubUpdateDialog(
+                context: ctx,
+                themeSpec: InkMdThemes.specOf(InkColorTheme.paperLight),
+                updaterService: updater,
+                release: release,
+                matchedAsset: release.assets.first,
+              ),
+              child: const Text('Open Dialog'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open Dialog'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Download & Verify'));
+    await tester.pump();
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+      if (find.text('Launch Setup Wizard').evaluate().isNotEmpty) break;
+    }
+    await tester.pumpAndSettle();
+
+    expect(find.text('Verified SHA-256 Digest:'), findsOneWidget);
+    expect(find.text('Open Folder'), findsOneWidget);
+    expect(find.text('Launch Setup Wizard'), findsOneWidget);
+
+    await tester.tap(find.text('Launch Setup Wizard'));
+    await tester.pumpAndSettle();
+    expect(launchedInstallerPath, endsWith('InkMD-v1.3.0-Linux-x64-Setup.run'));
   });
 }

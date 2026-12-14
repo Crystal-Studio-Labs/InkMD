@@ -24,6 +24,7 @@ enum _AppStage { splash, tutorial, workspace }
 
 class InkMdApp extends StatefulWidget {
   final bool skipSplash;
+  final String? initialFilePath;
   final LocalVaultService? vaultService;
   final GitHubUpdaterService? updaterService;
   final bool enableUpdateCheck;
@@ -31,6 +32,7 @@ class InkMdApp extends StatefulWidget {
   const InkMdApp({
     super.key,
     this.skipSplash = false,
+    this.initialFilePath,
     this.vaultService,
     this.updaterService,
     this.enableUpdateCheck = true,
@@ -59,7 +61,8 @@ class _InkMdAppState extends State<InkMdApp> {
     super.initState();
     _vaultService = widget.vaultService ?? const LocalVaultService();
     _updaterService = widget.updaterService ?? GitHubUpdaterService();
-    if (widget.skipSplash) {
+    if (widget.skipSplash ||
+        (widget.initialFilePath != null && widget.initialFilePath!.trim().isNotEmpty)) {
       _stage = _AppStage.workspace;
     }
     _loadPreferences();
@@ -146,6 +149,7 @@ class _InkMdAppState extends State<InkMdApp> {
         activeTheme: _colorTheme,
         fontSize: _fontSize,
         workspacePath: _workspacePath,
+        initialFilePath: widget.initialFilePath,
         vaultService: _vaultService,
         updaterService: _updaterService,
         enableUpdateCheck: widget.enableUpdateCheck,
@@ -170,6 +174,7 @@ class EditorScreen extends StatefulWidget {
   final InkColorTheme activeTheme;
   final double fontSize;
   final String? workspacePath;
+  final String? initialFilePath;
   final LocalVaultService vaultService;
   final GitHubUpdaterService updaterService;
   final bool enableUpdateCheck;
@@ -184,6 +189,7 @@ class EditorScreen extends StatefulWidget {
     required this.activeTheme,
     required this.fontSize,
     required this.workspacePath,
+    this.initialFilePath,
     required this.vaultService,
     required this.updaterService,
     this.enableUpdateCheck = true,
@@ -297,31 +303,100 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
+  static const int _maxExternalFileBytes = 5 * 1024 * 1024;
+  static const Set<String> _allowedExternalExtensions = {
+    '.md',
+    '.markdown',
+    '.mkd',
+    '.mdx',
+    '.txt',
+  };
+
+  Future<InkDocument?> _readSafeExternalDocument(String rawPath) async {
+    if (kIsWeb) return null;
+    final trimmed = rawPath.trim();
+    if (trimmed.isEmpty) return null;
+
+    final lower = trimmed.toLowerCase();
+    final hasAllowedExt = _allowedExternalExtensions.any(lower.endsWith);
+    if (!hasAllowedExt) return null;
+
+    try {
+      final file = File(trimmed).absolute;
+      final stat = file.statSync();
+      if (stat.type != FileSystemEntityType.file || stat.size > _maxExternalFileBytes) {
+        return null;
+      }
+
+      final bytes = file.readAsBytesSync();
+      if (bytes.length > _maxExternalFileBytes) return null;
+
+      final content = utf8.decode(bytes);
+      if (content.contains('\x00')) return null;
+
+      final baseName = file.uri.pathSegments.isNotEmpty
+          ? file.uri.pathSegments.last
+          : file.path.split(RegExp(r'[\\/]')).last;
+      final cleanTitle = baseName
+          .replaceFirst(RegExp(r'\.(markdown|md|mkd|mdx|txt)$', caseSensitive: false), '')
+          .trim();
+      final now = DateTime.now().toUtc();
+
+      return InkDocument(
+        id: 'ext-${InkDocument.computeContentHash(file.path)}',
+        title: cleanTitle.isEmpty ? 'untitled' : cleanTitle,
+        content: content,
+        createdAt: now,
+        updatedAt: now,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _loadVault() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_vaultPrefsKey);
+    List<InkDocument> docs = [];
     if (raw != null) {
       final decoded = (jsonDecode(raw) as List<dynamic>)
           .map((e) => InkDocument.fromJson(e as Map<String, dynamic>))
           .toList();
       if (decoded.isNotEmpty) {
-        _setDocuments(decoded, decoded.first.id);
-        return;
+        docs = decoded;
       }
     }
 
-    final starter = InkDocument(
-      id: 'doc-initial',
-      title: 'untitled',
-      content:
-          '# InkMD Editor\n\nModern Markdown editor developed by **Crystal Studio Labs**.\n\n'
-          '## Features\n- **Multi-Tab** offline vault\n- **KaTeX Math**: \$E = mc^2\$\n'
-          '- **Google Drive** two-way sync\n\n```dart\nvoid main() => print("InkMD");\n```\n',
-      createdAt: DateTime.now().toUtc(),
-      updatedAt: DateTime.now().toUtc(),
-    );
-    _setDocuments([starter], starter.id);
-    await _persistVault(activeDoc: starter);
+    InkDocument? externalDoc;
+    final externalPath = widget.initialFilePath;
+    if (externalPath != null && externalPath.trim().isNotEmpty) {
+      externalDoc = await _readSafeExternalDocument(externalPath);
+      if (externalDoc != null) {
+        docs = [
+          externalDoc,
+          ...docs.where((d) => d.id != externalDoc!.id),
+        ];
+      }
+    }
+
+    if (docs.isEmpty) {
+      final starter = InkDocument(
+        id: 'doc-initial',
+        title: 'untitled',
+        content:
+            '# InkMD Editor\n\nModern Markdown editor developed by **Crystal Studio Labs**.\n\n'
+            '## Features\n- **Multi-Tab** offline vault\n- **KaTeX Math**: \$E = mc^2\$\n'
+            '- **Google Drive** two-way sync\n\n```dart\nvoid main() => print("InkMD");\n```\n',
+        createdAt: DateTime.now().toUtc(),
+        updatedAt: DateTime.now().toUtc(),
+      );
+      docs = [starter];
+    }
+
+    if (!mounted) return;
+    final activeDoc = externalDoc ?? docs.first;
+    _setDocuments(docs, activeDoc.id);
+    await _persistVault(activeDoc: activeDoc);
   }
 
   void _setDocuments(List<InkDocument> docs, String activeId) {

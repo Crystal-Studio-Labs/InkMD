@@ -137,6 +137,21 @@ class _GitHubUpdateDialogState extends State<_GitHubUpdateDialog> {
     await launchUrl(dirUri, mode: LaunchMode.externalApplication);
   }
 
+  Future<void> _launchDesktopInstaller(File file) async {
+    try {
+      final launched = await widget.updaterService.launchDesktopInstaller(file);
+      if (!mounted) return;
+      if (launched) {
+        Navigator.pop(context);
+      } else {
+        setState(() => _errorText = 'Could not launch installer directly. Use Open Folder instead.');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _errorText = e.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = widget.themeSpec;
@@ -355,14 +370,27 @@ class _GitHubUpdateDialogState extends State<_GitHubUpdateDialog> {
           onPressed: _busy ? null : () => Navigator.pop(context),
           child: const Text('Later'),
         ),
-        if (_verifiedResult != null && widget.updaterService.currentPlatform != TargetPlatform.android)
-          FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: Colors.white),
-            onPressed: () => _openContainingFolder(_verifiedResult!.file),
-            icon: const Icon(Icons.folder_open, size: 16),
-            label: const Text('Open Folder'),
-          )
-        else
+        if (_verifiedResult != null && widget.updaterService.currentPlatform != TargetPlatform.android) ...[
+          if (widget.updaterService.isRunnableDesktopInstaller(_verifiedResult!.file)) ...[
+            TextButton.icon(
+              onPressed: () => _openContainingFolder(_verifiedResult!.file),
+              icon: const Icon(Icons.folder_open, size: 16),
+              label: const Text('Open Folder'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: Colors.white),
+              onPressed: () => _launchDesktopInstaller(_verifiedResult!.file),
+              icon: const Icon(Icons.rocket_launch_outlined, size: 16),
+              label: const Text('Launch Setup Wizard'),
+            ),
+          ] else
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: Colors.white),
+              onPressed: () => _openContainingFolder(_verifiedResult!.file),
+              icon: const Icon(Icons.folder_open, size: 16),
+              label: const Text('Open Folder'),
+            ),
+        ] else
           FilledButton.icon(
             style: FilledButton.styleFrom(backgroundColor: t.accent, foregroundColor: Colors.white),
             onPressed: _busy ? null : _startDownloadAndVerify,
