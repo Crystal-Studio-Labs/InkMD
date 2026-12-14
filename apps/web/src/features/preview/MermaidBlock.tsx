@@ -2,18 +2,27 @@ import React, { useEffect, useId, useState } from 'react';
 import { Copy, Check, Download } from 'lucide-react';
 
 let mermaidInitialized = false;
+const svgCache = new Map<string, string>();
 
 interface MermaidBlockProps {
   chart: string;
 }
 
-export const MermaidBlock: React.FC<MermaidBlockProps> = ({ chart }) => {
+export const MermaidBlock: React.FC<MermaidBlockProps> = React.memo(({ chart }) => {
+  const trimmed = chart.trim();
   const id = useId().replace(/:/g, '');
-  const [svg, setSvg] = useState<string>('');
+  const [svg, setSvg] = useState<string>(() => svgCache.get(trimmed) ?? '');
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    const cached = svgCache.get(trimmed);
+    if (cached) {
+      setSvg(cached);
+      setError(null);
+      return;
+    }
+
     let cancelled = false;
     const renderChart = async () => {
       try {
@@ -33,7 +42,8 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = ({ chart }) => {
           });
           mermaidInitialized = true;
         }
-        const { svg: renderedSvg } = await mermaid.render(`mermaid-${id}`, chart.trim());
+        const { svg: renderedSvg } = await mermaid.render(`mermaid-${id}`, trimmed);
+        svgCache.set(trimmed, renderedSvg);
         if (!cancelled) {
           setSvg(renderedSvg);
           setError(null);
@@ -48,7 +58,7 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = ({ chart }) => {
     return () => {
       cancelled = true;
     };
-  }, [chart, id]);
+  }, [trimmed, id]);
 
   const handleCopySvg = async () => {
     if (!svg) return;
@@ -102,9 +112,11 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = ({ chart }) => {
         </div>
       </div>
       <div
-        className="flex justify-center overflow-x-auto p-4"
+        className="flex justify-center overflow-x-auto p-4 min-h-[72px]"
         dangerouslySetInnerHTML={{ __html: svg }}
       />
     </div>
   );
-};
+});
+
+MermaidBlock.displayName = 'MermaidBlock';

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, useDeferredValue } from 'react';
 import {
   Download, FileText, ChevronRight, ChevronDown,
   ListTree, FolderOpen, Minimize2, Cloud, Command,
@@ -89,6 +89,7 @@ const App: React.FC = () => {
   );
 
   const markdown = activeDoc?.content ?? '';
+  const deferredMarkdown = useDeferredValue(markdown);
   const filename = activeDoc?.title ?? 'untitled';
 
   const updateActiveDoc = useCallback(
@@ -256,26 +257,34 @@ const App: React.FC = () => {
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const handleEditorScrollRatio = (ratio: number) => {
-    if (!syncScroll || !previewRef.current) return;
-    const el = previewRef.current;
-    const max = el.scrollHeight - el.clientHeight;
-    if (max <= 0) return;
-    suppressPreviewScrollRef.current = true;
-    el.scrollTop = ratio * max;
-    requestAnimationFrame(() => {
-      suppressPreviewScrollRef.current = false;
-    });
-  };
+  const handleEditorScrollRatio = useCallback(
+    (ratio: number) => {
+      if (!syncScroll || !previewRef.current) return;
+      const el = previewRef.current;
+      const max = el.scrollHeight - el.clientHeight;
+      if (max <= 0) return;
+      suppressPreviewScrollRef.current = true;
+      el.scrollTop = ratio * max;
+      window.setTimeout(() => {
+        suppressPreviewScrollRef.current = false;
+      }, 80);
+    },
+    [syncScroll]
+  );
 
-  const handlePreviewScroll = () => {
+  const handlePreviewScroll = useCallback(() => {
     if (!syncScroll || suppressPreviewScrollRef.current || !previewRef.current) return;
     const el = previewRef.current;
     const max = el.scrollHeight - el.clientHeight;
     if (max > 0) {
       editorRef.current?.setScrollRatio(el.scrollTop / max);
     }
-  };
+  }, [syncScroll]);
+
+  const handlePreviewUpdateMarkdown = useCallback(
+    (updated: string) => updateActiveDoc({ content: updated }),
+    [updateActiveDoc]
+  );
 
   const wordCount = getWordCount(markdown);
   const readTimeMin = Math.max(1, Math.ceil(wordCount / 200));
@@ -536,10 +545,10 @@ const App: React.FC = () => {
               Preview Output
             </div>
             <MarkdownPreview
-              markdown={markdown}
+              markdown={deferredMarkdown}
               previewRef={previewRef}
               onScroll={handlePreviewScroll}
-              onUpdateMarkdown={(updated) => updateActiveDoc({ content: updated })}
+              onUpdateMarkdown={handlePreviewUpdateMarkdown}
             />
           </section>
         )}

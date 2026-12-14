@@ -168,6 +168,15 @@ body {
   border-bottom: 1px solid transparent;
   transition: border-color 0.2s;
 }
+.markdown-preview h1 a,
+.markdown-preview h2 a,
+.markdown-preview h3 a,
+.markdown-preview h4 a,
+.markdown-preview h5 a,
+.markdown-preview h6 a {
+  color: inherit;
+  border-bottom: none;
+}
 .markdown-preview a:hover { border-bottom-color: var(--accent); }
 
 .markdown-preview img {

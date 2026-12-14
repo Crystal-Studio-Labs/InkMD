@@ -308,9 +308,9 @@ export const CodeMirrorEditor = forwardRef<CodeMirrorEditorHandle, CodeMirrorEdi
         if (max <= 0) return;
         suppressScrollEventRef.current = true;
         scroller.scrollTop = ratio * max;
-        requestAnimationFrame(() => {
+        window.setTimeout(() => {
           suppressScrollEventRef.current = false;
-        });
+        }, 80);
       },
     }));
 
