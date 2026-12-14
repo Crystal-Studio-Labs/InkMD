@@ -146,7 +146,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <img src="/logo.svg" alt="InkMD" className="w-10 h-10 rounded-lg" />
                 <div>
                   <div className="text-sm font-bold text-[var(--heading-color)]">
-                    InkMD <span className="text-[11px] font-mono font-normal text-[var(--text-muted)]">v1.0.0</span>
+                    InkMD <span className="text-[11px] font-mono font-normal text-[var(--text-muted)]">v1.0.1</span>
                   </div>
                   <div className="text-[11px] text-[var(--text-secondary)]">
                     Developed By <span className="font-semibold text-[var(--accent)]">Crystal Studio Labs</span>

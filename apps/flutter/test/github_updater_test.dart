@@ -246,7 +246,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Update Available'), findsOneWidget);
-    expect(find.text('v1.0.0 → v1.2.0'), findsOneWidget);
+    expect(find.text('v1.0.1 → v1.2.0'), findsOneWidget);
     expect(find.text('InkMD-v1.2.0-Linux-x64.tar.gz'), findsOneWidget);
     expect(find.text('Download & Verify'), findsOneWidget);
   });

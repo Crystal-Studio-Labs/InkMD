@@ -409,7 +409,7 @@ const App: React.FC = () => {
               <h1 className="font-bold text-[var(--heading-color)] text-xs sm:text-sm tracking-wide leading-none">
                 INK<span className="text-[var(--accent)]">MD</span>
               </h1>
-              <span className="hidden sm:inline text-[10px] text-[var(--text-muted)] font-mono mt-0.5">v1.0.0</span>
+              <span className="hidden sm:inline text-[10px] text-[var(--text-muted)] font-mono mt-0.5">v1.0.1</span>
             </div>
           </div>
 
