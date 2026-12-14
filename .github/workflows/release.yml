@@ -26,8 +26,9 @@ jobs:
         run: |
           npm ci
           npm test
+          npm run typecheck
           npm run build
-          tar -czf /tmp/inkmd-web-${{ github.ref_name }}.tar.gz -C dist .
+          tar -czf "/tmp/InkMD-${{ github.ref_name }}-Web.tar.gz" -C dist .
 
       - uses: actions/setup-java@v4
         with:
@@ -48,22 +49,27 @@ jobs:
         working-directory: apps/flutter
         run: |
           flutter pub get
+          flutter analyze --no-fatal-infos
           flutter test
           flutter build linux --release
           flutter build apk --release
           flutter build apk --release --split-per-abi
-          tar -czf /tmp/inkmd-linux-${{ github.ref_name }}.tar.gz -C build/linux/x64/release/bundle .
+          tar -czf "/tmp/InkMD-${{ github.ref_name }}-Linux-x64.tar.gz" -C build/linux/x64/release/bundle .
+          cp build/app/outputs/flutter-apk/app-release.apk "/tmp/InkMD-${{ github.ref_name }}-Android-Universal.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "/tmp/InkMD-${{ github.ref_name }}-Android-arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "/tmp/InkMD-${{ github.ref_name }}-Android-armeabi-v7a.apk"
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk "/tmp/InkMD-${{ github.ref_name }}-Android-x86_64.apk"
 
       - name: Upload Web, Linux & Android Release Assets
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            /tmp/inkmd-web-${{ github.ref_name }}.tar.gz
-            /tmp/inkmd-linux-${{ github.ref_name }}.tar.gz
-            apps/flutter/build/app/outputs/flutter-apk/app-release.apk
-            apps/flutter/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
-            apps/flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-            apps/flutter/build/app/outputs/flutter-apk/app-x86_64-release.apk
+            /tmp/InkMD-${{ github.ref_name }}-Web.tar.gz
+            /tmp/InkMD-${{ github.ref_name }}-Linux-x64.tar.gz
+            /tmp/InkMD-${{ github.ref_name }}-Android-Universal.apk
+            /tmp/InkMD-${{ github.ref_name }}-Android-arm64-v8a.apk
+            /tmp/InkMD-${{ github.ref_name }}-Android-armeabi-v7a.apk
+            /tmp/InkMD-${{ github.ref_name }}-Android-x86_64.apk
 
   windows:
     name: Build Windows Release
@@ -82,9 +88,9 @@ jobs:
         run: |
           flutter pub get
           flutter build windows --release
-          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "$env:TEMP/inkmd-windows-${{ github.ref_name }}.zip"
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "$env:TEMP/InkMD-${{ github.ref_name }}-Windows-x64.zip"
 
       - name: Upload Windows Release Asset
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ runner.temp }}/inkmd-windows-${{ github.ref_name }}.zip
+          files: ${{ runner.temp }}/InkMD-${{ github.ref_name }}-Windows-x64.zip
