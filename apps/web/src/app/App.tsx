@@ -593,7 +593,7 @@ const App: React.FC = () => {
         )}
 
         {viewMode !== 'preview' && (
-          <section className="no-print flex-1 flex flex-col bg-[var(--bg-body)] relative min-w-0">
+          <section className="no-print flex-1 flex flex-col bg-[var(--bg-body)] relative min-w-0 min-h-0 overflow-hidden">
             <div className="hidden md:block absolute top-0 right-4 bg-[var(--bg-panel)] border border-t-0 border-[var(--border-color)] px-2 py-0.5 rounded-b text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-widest z-10 pointer-events-none">
               Markdown Input (type / for commands)
             </div>
@@ -615,7 +615,7 @@ const App: React.FC = () => {
         )}
 
         {viewMode !== 'editor' && (
-          <section className="print-only-preview flex-1 flex flex-col bg-[var(--bg-panel)] relative min-w-0">
+          <section className="print-only-preview flex-1 flex flex-col bg-[var(--bg-panel)] relative min-w-0 min-h-0 overflow-hidden">
             <div className="hidden md:block no-print absolute top-0 right-4 bg-[var(--bg-hover)] border border-t-0 border-[var(--border-color)] px-2 py-0.5 rounded-b text-[10px] font-mono text-[var(--text-muted)] uppercase tracking-widest z-10 pointer-events-none">
               Preview Output
             </div>

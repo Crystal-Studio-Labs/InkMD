@@ -16,6 +16,7 @@ import {
   parseFrontmatter,
   toggleNthTask,
   detectCalloutType,
+  remarkSubSup,
 } from './markdownExtensions';
 
 function extractTextFromChildren(node: React.ReactNode): string {
@@ -39,11 +40,9 @@ export function isSafeHref(href?: string): boolean {
   }
 }
 
-const LinkRenderer: React.FC<React.AnchorHTMLAttributes<HTMLAnchorElement>> = ({
-  href,
-  children,
-  ...props
-}) => {
+const LinkRenderer: React.FC<
+  React.AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }
+> = ({ href, children, node: _node, ...props }) => {
   if (!isSafeHref(href)) {
     return <span>{children}</span>;
   }
@@ -60,7 +59,21 @@ const LinkRenderer: React.FC<React.AnchorHTMLAttributes<HTMLAnchorElement>> = ({
   );
 };
 
-const REMARK_PLUGINS = [remarkGfm, remarkMath, remarkFrontmatter, remarkGemoji];
+const TableRenderer: React.FC<
+  React.TableHTMLAttributes<HTMLTableElement> & { node?: unknown }
+> = ({ children, node: _node, ...props }) => (
+  <div className="overflow-x-auto my-5">
+    <table {...props}>{children}</table>
+  </div>
+);
+
+const REMARK_PLUGINS: any[] = [
+  [remarkGfm, { singleTilde: false }],
+  remarkMath,
+  remarkFrontmatter,
+  remarkGemoji,
+  remarkSubSup,
+];
 const REHYPE_PLUGINS: any[] = [
   rehypeSlug,
   [rehypeAutolinkHeadings, { behavior: 'wrap' }],
@@ -140,7 +153,13 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = React.memo(
         a: LinkRenderer,
         pre: PreRenderer,
         blockquote: BlockquoteRenderer,
-        input: ({ type, checked, ...props }: React.InputHTMLAttributes<HTMLInputElement>) => {
+        table: TableRenderer,
+        input: ({
+          type,
+          checked,
+          node: _node,
+          ...props
+        }: React.InputHTMLAttributes<HTMLInputElement> & { node?: unknown }) => {
           if (type === 'checkbox') {
             const currentIndex = taskIndexRef.current++;
             return (

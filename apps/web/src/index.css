@@ -146,6 +146,13 @@ body {
 }
 .markdown-preview h3 { font-size: 1.35em; }
 .markdown-preview h4 { font-size: 1.15em; }
+.markdown-preview h5 { font-size: 1em; }
+.markdown-preview h6 {
+  font-size: 0.875em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
 
 .markdown-preview p { margin-bottom: 1.15em; }
 
@@ -154,7 +161,14 @@ body {
   margin-bottom: 1.15em;
   padding-left: 1.6em;
 }
+.markdown-preview li > ul,
+.markdown-preview li > ol {
+  margin-top: 0.35em;
+  margin-bottom: 0.35em;
+}
 .markdown-preview ul { list-style-type: disc; }
+.markdown-preview ul ul { list-style-type: circle; }
+.markdown-preview ul ul ul { list-style-type: square; }
 .markdown-preview ol { list-style-type: decimal; }
 .markdown-preview li { margin-bottom: 0.3em; }
 .markdown-preview li.task-list-item {
@@ -234,19 +248,59 @@ body {
 .markdown-preview table {
   width: 100%;
   border-collapse: collapse;
-  margin: 1.25em 0;
+  margin: 0;
   font-size: 0.925em;
 }
 .markdown-preview th {
   background-color: var(--bg-hover);
-  text-align: left;
   font-weight: 600;
   color: var(--heading-color);
+}
+.markdown-preview th:not([align]):not([style]) {
+  text-align: left;
+}
+.markdown-preview th[align="center"],
+.markdown-preview td[align="center"] {
+  text-align: center;
+}
+.markdown-preview th[align="right"],
+.markdown-preview td[align="right"] {
+  text-align: right;
 }
 .markdown-preview th,
 .markdown-preview td {
   border: 1px solid var(--border-color);
   padding: 0.65em 0.85em;
+}
+
+.markdown-preview sup,
+.markdown-preview sub {
+  font-size: 0.75em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+.markdown-preview sup { top: -0.45em; }
+.markdown-preview sub { bottom: -0.25em; }
+
+.markdown-preview .footnotes {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+  font-size: 0.875em;
+  color: var(--text-secondary);
+}
+.markdown-preview .footnotes ol {
+  padding-left: 1.4em;
+  margin-bottom: 0;
+}
+.markdown-preview .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .markdown-preview input[type="checkbox"] {
