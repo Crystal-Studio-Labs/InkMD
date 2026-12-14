@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "inkmd_flutter" "\0"
+            VALUE "CompanyName", "Crystal Studio Labs" "\0"
+            VALUE "FileDescription", "InkMD - Modern Retro Markdown Editor" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "inkmd_flutter" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
-            VALUE "OriginalFilename", "inkmd_flutter.exe" "\0"
-            VALUE "ProductName", "inkmd_flutter" "\0"
+            VALUE "InternalName", "InkMD" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Crystal Studio Labs. All rights reserved." "\0"
+            VALUE "OriginalFilename", "inkmd.exe" "\0"
+            VALUE "ProductName", "InkMD" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

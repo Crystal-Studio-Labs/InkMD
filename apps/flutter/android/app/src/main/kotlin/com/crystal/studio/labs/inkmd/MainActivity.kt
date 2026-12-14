@@ -1,4 +1,4 @@
-package com.example.inkmd_flutter
+package com.crystal.studio.labs.inkmd
 
 import io.flutter.embedding.android.FlutterActivity
 
