@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/inkmd_logo.dart';
 import '../core/theme.dart';
 import '../features/about/about_screen.dart';
 import '../features/editor/slash_menu.dart';
@@ -865,9 +866,10 @@ class _EditorScreenState extends State<EditorScreen> {
                   children: [
                     Row(
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: Image.asset('assets/images/inkmd_logo.png', width: 26, height: 26),
+                        InkMdLogo(
+                          themeSpec: spec,
+                          size: 26,
+                          borderRadius: 6,
                         ),
                         const SizedBox(width: 10),
                         Text(
@@ -997,9 +999,10 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
         title: Row(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Image.asset('assets/images/inkmd_logo.png', width: 24, height: 24),
+            InkMdLogo(
+              themeSpec: spec,
+              size: 24,
+              borderRadius: 6,
             ),
             const SizedBox(width: 8),
             Text('INK', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: spec.heading)),

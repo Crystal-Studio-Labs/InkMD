@@ -1,7 +1,7 @@
 name: inkmd_flutter
 description: InkMD cross-platform Markdown editor by Crystal Studio Labs.
 publish_to: 'none'
-version: 1.0.2+3
+version: 1.0.3+4
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

@@ -168,6 +168,9 @@ class _DownloadProgressModalState extends State<DownloadProgressModal> {
       if (!mounted) return;
       if (launched) {
         Navigator.pop(context);
+        if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+          exit(0);
+        }
       } else {
         setState(
           () => _errorText = 'Could not launch installer directly. Use Open Folder instead.',

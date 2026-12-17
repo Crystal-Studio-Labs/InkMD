@@ -1,7 +1,7 @@
 class InkAppInfo {
   static const String appName = 'InkMD';
-  static const String version = '1.0.2';
-  static const int buildNumber = 3;
+  static const String version = '1.0.3';
+  static const int buildNumber = 4;
   static const String packageId = 'com.crystal.studio.labs.inkmd';
   static const String developer = 'Crystal Studio Labs';
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/inkmd_logo.dart';
 import '../../core/theme.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -60,20 +61,10 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: t.border, width: 1),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: Image.asset(
-                          'assets/images/inkmd_logo.png',
-                          width: 88,
-                          height: 88,
-                        ),
-                      ),
+                    InkMdLogo(
+                      themeSpec: t,
+                      size: 92,
+                      borderRadius: 22,
                     ),
                     const SizedBox(height: 22),
                     Row(

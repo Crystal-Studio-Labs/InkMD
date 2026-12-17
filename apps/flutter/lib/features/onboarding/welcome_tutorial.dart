@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/app_info.dart';
+import '../../core/inkmd_logo.dart';
 import '../../core/theme.dart';
 
 class WelcomeTutorialScreen extends StatefulWidget {
@@ -117,9 +118,10 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
       children: [
         Row(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.asset('assets/images/inkmd_logo.png', width: 28, height: 28),
+            InkMdLogo(
+              themeSpec: t,
+              size: 28,
+              borderRadius: 8,
             ),
             const SizedBox(width: 8),
             Text('INK', style: TextStyle(color: t.heading, fontWeight: FontWeight.w800, fontSize: 15)),
@@ -196,9 +198,10 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
                 ),
               ],
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: Image.asset('assets/images/inkmd_logo.png', width: 76, height: 76),
+            child: InkMdLogo(
+              themeSpec: t,
+              size: 76,
+              borderRadius: 18,
             ),
           ),
           const SizedBox(height: 16),

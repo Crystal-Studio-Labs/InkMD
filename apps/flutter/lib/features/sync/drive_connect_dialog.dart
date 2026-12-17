@@ -127,12 +127,65 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
       ),
       title: Row(
         children: [
-          Icon(Icons.cloud_outlined, color: accent, size: 22),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: Text(
-              'Google Drive Sync',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          Container(
+            width: 36,
+            height: 36,
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: border),
+            ),
+            child: const _GoogleDriveLogo(),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Text(
+                      'Google Drive Sync',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: driveService.isConnected
+                            ? const Color(0xFF10B981).withAlpha(24)
+                            : border.withAlpha(60),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: driveService.isConnected
+                              ? const Color(0xFF10B981).withAlpha(90)
+                              : border,
+                        ),
+                      ),
+                      child: Text(
+                        driveService.isConnected ? 'Connected' : 'Offline',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: driveService.isConnected
+                              ? const Color(0xFF10B981)
+                              : Theme.of(context).textTheme.bodySmall?.color,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Two-way encrypted OAuth vault sync',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).textTheme.bodySmall?.color,
+                    fontWeight: FontWeight.normal,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -272,4 +325,82 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
       ],
     );
   }
+}
+
+class _GoogleDriveLogo extends StatelessWidget {
+  const _GoogleDriveLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      painter: _GoogleDriveLogoPainter(),
+    );
+  }
+}
+
+class _GoogleDriveLogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sx = size.width / 24.0;
+    final sy = size.height / 21.0;
+
+    canvas.save();
+    canvas.scale(sx, sy);
+
+    // Left green ribbon
+    final green = Path()
+      ..moveTo(8.3, 1.0)
+      ..lineTo(15.7, 1.0)
+      ..lineTo(7.4, 15.2)
+      ..lineTo(0.0, 15.2)
+      ..close();
+    canvas.drawPath(green, Paint()..color = const Color(0xFF00AC47));
+
+    // Right yellow/amber ribbon
+    final yellow = Path()
+      ..moveTo(8.3, 1.0)
+      ..lineTo(15.7, 1.0)
+      ..lineTo(24.0, 15.2)
+      ..lineTo(16.6, 15.2)
+      ..close();
+    canvas.drawPath(yellow, Paint()..color = const Color(0xFFFFBA00));
+
+    // Top-right dark green overlap
+    final topOverlap = Path()
+      ..moveTo(8.3, 1.0)
+      ..lineTo(15.7, 1.0)
+      ..lineTo(12.0, 7.3)
+      ..close();
+    canvas.drawPath(topOverlap, Paint()..color = const Color(0xFF00832D));
+
+    // Bottom blue bar
+    final blue = Path()
+      ..moveTo(3.7, 20.5)
+      ..lineTo(20.3, 20.5)
+      ..lineTo(24.0, 15.2)
+      ..lineTo(0.0, 15.2)
+      ..close();
+    canvas.drawPath(blue, Paint()..color = const Color(0xFF2684FC));
+
+    // Bottom-left deep blue fold
+    final leftFold = Path()
+      ..moveTo(0.0, 15.2)
+      ..lineTo(7.4, 15.2)
+      ..lineTo(3.7, 20.5)
+      ..close();
+    canvas.drawPath(leftFold, Paint()..color = const Color(0xFF0066DA));
+
+    // Bottom-right red fold
+    final rightFold = Path()
+      ..moveTo(16.6, 15.2)
+      ..lineTo(24.0, 15.2)
+      ..lineTo(20.3, 20.5)
+      ..close();
+    canvas.drawPath(rightFold, Paint()..color = const Color(0xFFEA4335));
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

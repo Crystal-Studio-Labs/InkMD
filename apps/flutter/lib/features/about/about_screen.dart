@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_info.dart';
+import '../../core/inkmd_logo.dart';
 import '../../core/theme.dart';
 import '../updater/github_updater_service.dart';
 
@@ -228,13 +229,10 @@ class _AboutScreenState extends State<AboutScreen> {
                                 ),
                               ],
                             ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(14),
-                              child: Image.asset(
-                                'assets/images/inkmd_logo.png',
-                                width: 68,
-                                height: 68,
-                              ),
+                            child: InkMdLogo(
+                              themeSpec: t,
+                              size: 68,
+                              borderRadius: 14,
                             ),
                           ),
                           ConstrainedBox(

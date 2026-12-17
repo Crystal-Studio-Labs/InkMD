@@ -13,6 +13,8 @@ MODE=""
 UNINSTALL=0
 NON_INTERACTIVE=0
 ASSOCIATE_MD=1
+RELAUNCH=0
+CLEANUP_FILE=""
 
 usage() {
   cat <<EOF
@@ -53,6 +55,14 @@ while [[ $# -gt 0 ]]; do
       NON_INTERACTIVE=1
       shift
       ;;
+    --relaunch)
+      RELAUNCH=1
+      shift
+      ;;
+    --cleanup-file)
+      CLEANUP_FILE="${2:-}"
+      shift 2
+      ;;
     -h|--help)
       usage
       exit 0
@@ -87,6 +97,13 @@ msg_error() {
 
 show_completion_and_launch() {
   local installed_dir="$1"
+  if [[ -n "${CLEANUP_FILE}" ]] && [[ -f "${CLEANUP_FILE}" ]]; then
+    rm -f "${CLEANUP_FILE}" || true
+  fi
+  if [[ "${RELAUNCH}" -eq 1 ]] && [[ "${NON_INTERACTIVE}" -eq 1 ]]; then
+    nohup "${installed_dir}/inkmd" </dev/null >/dev/null 2>&1 &
+    return
+  fi
   if [[ "${HAS_GUI}" -eq 1 ]]; then
     if zenity --question \
       --title="InkMD Installation Complete" \
@@ -247,6 +264,10 @@ if [[ ! -x "${SCRIPT_DIR}/bundle/inkmd" ]]; then
 fi
 
 perform_install() {
+  if command -v pkill >/dev/null 2>&1; then
+    pkill -f "${APP_DIR}/inkmd" >/dev/null 2>&1 || true
+    sleep 0.25
+  fi
   mkdir -p "${APP_DIR}" "${BIN_DIR}" "${APPS_DIR}" "${ICONS_DIR}" "${MIME_DIR}/packages"
   rm -rf "${APP_DIR:?}/"*
   cp -a "${SCRIPT_DIR}/bundle/." "${APP_DIR}/"

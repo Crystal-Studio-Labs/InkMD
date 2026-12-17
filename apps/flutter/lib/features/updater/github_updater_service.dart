@@ -394,7 +394,7 @@ class GitHubUpdaterService {
     if (currentPlatform == TargetPlatform.windows) {
       await Process.start(
         installerFile.path,
-        const [],
+        const ['/CLOSEAPPLICATIONS', '/RESTARTAPPLICATIONS'],
         mode: ProcessStartMode.detached,
       );
       return true;
@@ -402,9 +402,21 @@ class GitHubUpdaterService {
 
     if (currentPlatform == TargetPlatform.linux) {
       await Process.run('chmod', ['+x', installerFile.path]);
+      final args = <String>[];
+      if (installerFile.path.toLowerCase().endsWith('.run')) {
+        final exe = Platform.resolvedExecutable;
+        final modeFlag = exe.startsWith('/opt/inkmd/') ? '--system' : '--user';
+        args.addAll([
+          '--yes',
+          modeFlag,
+          '--relaunch',
+          '--cleanup-file',
+          installerFile.path,
+        ]);
+      }
       await Process.start(
         installerFile.path,
-        const [],
+        args,
         mode: ProcessStartMode.detached,
       );
       return true;

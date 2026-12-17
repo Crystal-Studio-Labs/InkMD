@@ -36,12 +36,47 @@ class ChangelogEntry {
 class ChangelogData {
   static const List<ChangelogEntry> entries = [
     ChangelogEntry(
+      version: 'v1.0.3',
+      date: '2026-12-17',
+      title: 'Save & Auto-Save, Clean Desktop Updates & Google Drive Modal',
+      summary:
+          'Added manual Save (Ctrl+S) and Auto-Save toggle with in-place disk write-back, Google Drive branded sync modal, theme-adaptive InkMD logo, clean Linux/Windows in-place replacement, and Play Store-compliant Android manifest.',
+      isLatest: true,
+      items: [
+        ChangelogItem(
+          type: ChangelogChangeType.feature,
+          text:
+              'Save (Ctrl+S / Cmd+S), Auto-Save toggle, dirty indicators, and in-place write-back for opened .md files across Web and Flutter.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.improvement,
+          text:
+              'Upgraded Google Drive Sync modals on Web and Flutter with the multi-color Google Drive logo and live connection status badge.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.improvement,
+          text:
+              'Replaced static PNG logo with a crisp theme-adaptive vector InkMD emblem across Splash, Welcome, Vault, AppBar, and About.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.fix,
+          text:
+              'Fixed Linux & Windows desktop auto-update replacement to close the running app, clean old version files, and relaunch seamlessly.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.security,
+          text:
+              'Removed REQUEST_INSTALL_PACKAGES on Android for Play Store compliance and cleaner Play Protect verification; Android updates open in the browser.',
+        ),
+      ],
+    ),
+    ChangelogEntry(
       version: 'v1.0.2',
       date: '2026-12-17',
       title: 'Dark Studio Palettes, 4-Step Welcome & Separated About',
       summary:
           'Expanded studio color themes, redesigned interactive onboarding, cleanly separated Settings & About screens, and upgraded the update download & OAuth pipeline.',
-      isLatest: true,
+      isLatest: false,
       items: [
         ChangelogItem(
           type: ChangelogChangeType.feature,

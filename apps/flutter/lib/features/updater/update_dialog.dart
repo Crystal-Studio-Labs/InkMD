@@ -53,23 +53,6 @@ class _GitHubUpdateDialog extends StatefulWidget {
 }
 
 class _GitHubUpdateDialogState extends State<_GitHubUpdateDialog> {
-  bool _needsInstallPermission = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _checkAndroidInstallPermission();
-  }
-
-  Future<void> _checkAndroidInstallPermission() async {
-    if (!kIsWeb && widget.updaterService.currentPlatform == TargetPlatform.android) {
-      final allowed = await widget.updaterService.canRequestPackageInstalls();
-      if (mounted) {
-        setState(() => _needsInstallPermission = !allowed);
-      }
-    }
-  }
-
   Future<void> _openUrl(String url) async {
     final uri = Uri.tryParse(url);
     if (uri != null && isTrustedGitHubUrl(url)) {
@@ -86,12 +69,9 @@ class _GitHubUpdateDialogState extends State<_GitHubUpdateDialog> {
     }
 
     if (!kIsWeb && widget.updaterService.currentPlatform == TargetPlatform.android) {
-      final allowed = await widget.updaterService.canRequestPackageInstalls();
-      if (!allowed) {
-        if (mounted) setState(() => _needsInstallPermission = true);
-        await widget.updaterService.openUnknownAppSourcesSettings();
-        return;
-      }
+      await _openUrl(asset.downloadUrl);
+      if (mounted) Navigator.pop(context, false);
+      return;
     }
 
     if (mounted) {
@@ -201,39 +181,6 @@ class _GitHubUpdateDialogState extends State<_GitHubUpdateDialog> {
                   style: TextStyle(color: t.textSecondary, fontSize: 12),
                 ),
               ),
-            if (_needsInstallPermission) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: t.accent.withAlpha(20),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: t.accent.withAlpha(90)),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.security_outlined, size: 17, color: t.accent),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Grant "Install unknown apps" permission so InkMD can hand off verified APKs directly.',
-                        style: TextStyle(color: t.textPrimary, fontSize: 11),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () async {
-                        await widget.updaterService.openUnknownAppSourcesSettings();
-                        await _checkAndroidInstallPermission();
-                      },
-                      child: Text(
-                        'Allow',
-                        style: TextStyle(color: t.accent, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ],
         ),
       ),

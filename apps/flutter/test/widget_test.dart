@@ -15,8 +15,8 @@ import 'package:inkmd_flutter/features/vault/local_vault_service.dart';
 void main() {
   test('InkMdThemes keeps Paper Light as sole light theme, 5 dark palettes, migrates sepia, and ships offline changelog',
       () {
-    expect(InkAppInfo.version, '1.0.2');
-    expect(InkAppInfo.buildNumber, 3);
+    expect(InkAppInfo.version, '1.0.3');
+    expect(InkAppInfo.buildNumber, 4);
 
     expect(InkMdThemes.defaultTheme, InkColorTheme.paperLight);
     expect(InkMdThemes.all, hasLength(6));
@@ -49,7 +49,7 @@ void main() {
 
     expect(
       ChangelogData.entries.map((e) => e.version).toList(),
-      equals(['v1.0.2', 'v1.0.1', 'v1.0.0']),
+      equals(['v1.0.3', 'v1.0.2', 'v1.0.1', 'v1.0.0']),
     );
     for (final entry in ChangelogData.entries) {
       expect(entry.items, isNotEmpty);
