@@ -10,31 +10,136 @@ Future<void> showDriveConnectDialog({
 }) {
   return showDialog<void>(
     context: context,
-    builder: (ctx) {
-      final accent = Theme.of(ctx).colorScheme.primary;
-      final surface = Theme.of(ctx).colorScheme.surface;
-      final border = Theme.of(ctx).dividerColor;
+    builder: (_) => DriveConnectDialog(
+      driveService: driveService,
+      lastStatusMessage: lastStatusMessage,
+      onSyncPressed: onSyncPressed,
+      onDisconnectPressed: onDisconnectPressed,
+    ),
+  );
+}
 
-      return AlertDialog(
-        backgroundColor: surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: border),
-        ),
-        title: Row(
-          children: [
-            Icon(Icons.cloud_outlined, color: accent, size: 22),
-            const SizedBox(width: 10),
-            const Expanded(
-              child: Text(
-                'Google Drive Sync',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-              ),
+class DriveConnectDialog extends StatefulWidget {
+  final GoogleDriveSyncService driveService;
+  final String? lastStatusMessage;
+  final Future<void> Function() onSyncPressed;
+  final Future<void> Function() onDisconnectPressed;
+
+  const DriveConnectDialog({
+    super.key,
+    required this.driveService,
+    required this.lastStatusMessage,
+    required this.onSyncPressed,
+    required this.onDisconnectPressed,
+  });
+
+  @override
+  State<DriveConnectDialog> createState() => _DriveConnectDialogState();
+}
+
+class _DriveConnectDialogState extends State<DriveConnectDialog> {
+  static const _errorRed = Color(0xFFDC2626);
+
+  bool _busy = false;
+  bool _isError = false;
+  String? _statusMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _statusMessage = widget.lastStatusMessage;
+    _isError = _statusMessage != null && _statusMessage!.startsWith('Sync error:');
+  }
+
+  Future<void> _handleSync() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _isError = false;
+      _statusMessage = null;
+    });
+
+    try {
+      await widget.onSyncPressed();
+      if (!mounted) return;
+      final serviceError = widget.driveService.lastError;
+      final serviceStatus = widget.driveService.lastStatus;
+      setState(() {
+        _busy = false;
+        if (serviceError != null && serviceError.isNotEmpty) {
+          _isError = true;
+          _statusMessage = serviceError;
+        } else if (serviceStatus != null && serviceStatus.isNotEmpty) {
+          _isError = false;
+          _statusMessage = serviceStatus;
+        } else if (widget.driveService.isConnected) {
+          _isError = false;
+          _statusMessage = 'Google Drive sync complete.';
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _isError = true;
+        _statusMessage = e.toString().replaceFirst('Bad state: ', '');
+      });
+    }
+  }
+
+  Future<void> _handleDisconnect() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _isError = false;
+    });
+
+    try {
+      await widget.onDisconnectPressed();
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _isError = false;
+        _statusMessage = widget.driveService.lastStatus ?? 'Disconnected Google Drive';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _isError = true;
+        _statusMessage = e.toString().replaceFirst('Bad state: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final surface = Theme.of(context).colorScheme.surface;
+    final border = Theme.of(context).dividerColor;
+    final driveService = widget.driveService;
+
+    return AlertDialog(
+      backgroundColor: surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: border),
+      ),
+      title: Row(
+        children: [
+          Icon(Icons.cloud_outlined, color: accent, size: 22),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'Google Drive Sync',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
             ),
-          ],
-        ),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
+          ),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -42,7 +147,7 @@ Future<void> showDriveConnectDialog({
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Theme.of(ctx).scaffoldBackgroundColor,
+                  color: Theme.of(context).scaffoldBackgroundColor,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: border),
                 ),
@@ -81,44 +186,90 @@ Future<void> showDriveConnectDialog({
                   'Signed in as: ${driveService.connectedEmail}',
                   style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                 ),
+              ] else if (driveService.isConnected) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Connected to Google Drive (in-memory session)',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
               ],
-              if (lastStatusMessage != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  lastStatusMessage,
-                  style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+              if (_busy) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: accent.withAlpha(18),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: accent.withAlpha(80)),
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          driveService.isConnected
+                              ? 'Syncing notes with Google Drive...'
+                              : 'Waiting for browser sign-in...',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else if (_statusMessage != null && _statusMessage!.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _isError
+                        ? _errorRed.withAlpha(20)
+                        : Theme.of(context).scaffoldBackgroundColor,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: _isError ? _errorRed.withAlpha(90) : border,
+                    ),
+                  ),
+                  child: SelectableText(
+                    _statusMessage!,
+                    style: TextStyle(
+                      color: _isError ? _errorRed : null,
+                      fontSize: 11,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
                 ),
               ],
             ],
           ),
         ),
-        actions: [
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+        if (driveService.isConnected)
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
+            onPressed: _busy ? null : _handleDisconnect,
+            child: const Text('Disconnect', style: TextStyle(color: Colors.redAccent)),
           ),
-          if (driveService.isConnected)
-            TextButton(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                await onDisconnectPressed();
-              },
-              child: const Text('Disconnect', style: TextStyle(color: Colors.redAccent)),
-            ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: accent,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await onSyncPressed();
-            },
-            icon: const Icon(Icons.login, size: 16),
-            label: Text(driveService.isConnected ? 'Sync Now' : 'Sign in with Drive'),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: accent,
+            foregroundColor: Colors.white,
           ),
-        ],
-      );
-    },
-  );
+          onPressed: _busy ? null : _handleSync,
+          icon: Icon(driveService.isConnected ? Icons.sync : Icons.login, size: 16),
+          label: Text(driveService.isConnected ? 'Sync Now' : 'Sign in with Drive'),
+        ),
+      ],
+    );
+  }
 }

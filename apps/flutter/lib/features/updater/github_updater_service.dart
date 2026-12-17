@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -96,6 +97,71 @@ class UpdateCheckResult {
   });
 
   bool get hasUpdate => outcome == UpdateCheckOutcome.updateAvailable && release != null;
+}
+
+enum UpdateDownloadStage {
+  fetchingChecksums,
+  downloading,
+  verifyingChecksum,
+  verifiedAndReady,
+}
+
+class DownloadProgress {
+  final double ratio;
+  final int receivedBytes;
+  final int totalBytes;
+  final double bytesPerSecond;
+  final int? etaSeconds;
+
+  const DownloadProgress({
+    required this.ratio,
+    required this.receivedBytes,
+    required this.totalBytes,
+    this.bytesPerSecond = 0,
+    this.etaSeconds,
+  });
+}
+
+class DownloadCancelledException implements Exception {
+  final String message;
+
+  const DownloadCancelledException([this.message = 'Download cancelled by user.']);
+
+  @override
+  String toString() => message;
+}
+
+class CancelToken {
+  bool _isCancelled = false;
+  final List<void Function()> _listeners = [];
+
+  bool get isCancelled => _isCancelled;
+
+  void cancel() {
+    if (_isCancelled) return;
+    _isCancelled = true;
+    final callbacks = List<void Function()>.from(_listeners);
+    _listeners.clear();
+    for (final callback in callbacks) {
+      try {
+        callback();
+      } catch (_) {
+        // Best-effort abort listeners
+      }
+    }
+  }
+
+  void addListener(void Function() listener) {
+    if (_isCancelled) {
+      listener();
+      return;
+    }
+    _listeners.add(listener);
+  }
+
+  void removeListener(void Function() listener) {
+    _listeners.remove(listener);
+  }
 }
 
 class VerifiedDownloadResult {
@@ -243,12 +309,34 @@ String formatBytes(int bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
+String formatTransferSpeedMb(double bytesPerSecond) {
+  if (bytesPerSecond <= 0) return '0.00 MB/s';
+  final mbPerSec = bytesPerSecond / (1024 * 1024);
+  return '${mbPerSec.toStringAsFixed(2)} MB/s';
+}
+
+String formatEtaSeconds(int? etaSeconds) {
+  if (etaSeconds == null || etaSeconds < 0) return '--';
+  if (etaSeconds < 60) return '${etaSeconds}s';
+  final minutes = etaSeconds ~/ 60;
+  final seconds = etaSeconds % 60;
+  if (minutes < 60) return '${minutes}m ${seconds}s';
+  final hours = minutes ~/ 60;
+  final remMinutes = minutes % 60;
+  return '${hours}h ${remMinutes}m';
+}
+
 class GitHubUpdaterService {
   static const _channel = MethodChannel('com.crystal.studio.labs.inkmd/updater');
   static const _lastCheckedKey = 'inkmd_last_update_check_ms';
   static const _skippedTagKey = 'inkmd_skipped_update_tag';
   static const cooldownDuration = Duration(hours: 6);
+  static const int writeBufferThresholdBytes = 256 * 1024;
+  static const Duration progressThrottleInterval = Duration(milliseconds: 100);
+  static const Duration httpConnectionTimeout = Duration(seconds: 20);
+  static const int _maxRedirects = 8;
 
+  final http.Client? _injectedClient;
   final http.Client _client;
   final TargetPlatform? _platformOverride;
   final Future<String?> Function()? _abiProvider;
@@ -265,13 +353,21 @@ class GitHubUpdaterService {
     Future<bool> Function()? canInstallProvider,
     Future<bool> Function(String apkPath)? androidInstaller,
     Future<bool> Function(String installerPath)? desktopInstaller,
-  })  : _client = client ?? http.Client(),
+  })  : _injectedClient = client,
+        _client = client ?? http.Client(),
         _platformOverride = platformOverride,
         _abiProvider = abiProvider,
         _downloadDirProvider = downloadDirProvider,
         _canInstallProvider = canInstallProvider,
         _androidInstaller = androidInstaller,
         _desktopInstaller = desktopInstaller;
+
+  @visibleForTesting
+  static HttpClient createTunedHttpClient() {
+    return HttpClient()
+      ..autoUncompress = false
+      ..connectionTimeout = httpConnectionTimeout;
+  }
 
   bool isRunnableDesktopInstaller(File file) {
     final lower = file.path.toLowerCase();
@@ -314,6 +410,23 @@ class GitHubUpdaterService {
       return true;
     }
     return false;
+  }
+
+  Future<bool> launchAndroidInstaller(File apkFile) async {
+    if (!apkFile.existsSync()) {
+      throw StateError('APK file not found: ${apkFile.path}');
+    }
+    if (_androidInstaller != null) {
+      return _androidInstaller(apkFile.path);
+    }
+    if (kIsWeb || currentPlatform != TargetPlatform.android) {
+      return false;
+    }
+    return await _channel.invokeMethod<bool>(
+          'installApk',
+          {'path': apkFile.path},
+        ) ??
+        false;
   }
 
   TargetPlatform get currentPlatform => _platformOverride ?? defaultTargetPlatform;
@@ -486,17 +599,269 @@ class GitHubUpdaterService {
     return updatesDir;
   }
 
+  static bool _isRedirectStatus(int statusCode) {
+    return statusCode == HttpStatus.movedPermanently ||
+        statusCode == HttpStatus.found ||
+        statusCode == HttpStatus.seeOther ||
+        statusCode == HttpStatus.temporaryRedirect ||
+        statusCode == HttpStatus.permanentRedirect;
+  }
+
+  Future<HttpClientResponse> _openTrustedGet(
+    HttpClient httpClient,
+    Uri initialUri, {
+    required Duration responseTimeout,
+    CancelToken? cancelToken,
+  }) async {
+    var currentUri = initialUri;
+    for (var hop = 0; hop <= _maxRedirects; hop++) {
+      if (cancelToken?.isCancelled ?? false) {
+        throw const DownloadCancelledException();
+      }
+      if (!isTrustedGitHubUrl(currentUri.toString())) {
+        throw StateError('Download redirected to untrusted host: $currentUri');
+      }
+
+      final request = await httpClient.getUrl(currentUri).timeout(httpConnectionTimeout);
+      request.followRedirects = false;
+      request.headers.set(
+        HttpHeaders.userAgentHeader,
+        '${InkAppInfo.appName}/${InkAppInfo.version}',
+      );
+
+      final response = await request.close().timeout(responseTimeout);
+      if (_isRedirectStatus(response.statusCode)) {
+        final location = response.headers.value(HttpHeaders.locationHeader);
+        await response.drain<void>();
+        if (location == null || location.trim().isEmpty) {
+          throw StateError('Redirect response from $currentUri missing Location header');
+        }
+        final nextUri = currentUri.resolve(location.trim());
+        if (!isTrustedGitHubUrl(nextUri.toString())) {
+          throw StateError('Download redirected to untrusted host: $nextUri');
+        }
+        currentUri = nextUri;
+        continue;
+      }
+
+      return response;
+    }
+
+    throw StateError('Exceeded maximum redirects ($_maxRedirects) while downloading from GitHub');
+  }
+
+  Future<String> _fetchChecksumManifest({
+    required ReleaseAsset checksumAsset,
+    HttpClient? ioClient,
+    CancelToken? cancelToken,
+  }) async {
+    if (cancelToken?.isCancelled ?? false) {
+      throw const DownloadCancelledException();
+    }
+
+    final injected = _injectedClient;
+    if (injected != null) {
+      final sumsResp = await injected
+          .get(
+            Uri.parse(checksumAsset.downloadUrl),
+            headers: const {'User-Agent': '${InkAppInfo.appName}/${InkAppInfo.version}'},
+          )
+          .timeout(const Duration(seconds: 15));
+      if (cancelToken?.isCancelled ?? false) {
+        throw const DownloadCancelledException();
+      }
+      if (sumsResp.statusCode != 200) {
+        throw StateError('Failed to download SHA256SUMS.txt (HTTP ${sumsResp.statusCode}).');
+      }
+      return sumsResp.body;
+    }
+
+    final response = await _openTrustedGet(
+      ioClient!,
+      Uri.parse(checksumAsset.downloadUrl),
+      responseTimeout: const Duration(seconds: 20),
+      cancelToken: cancelToken,
+    );
+    if (response.statusCode != 200) {
+      await response.drain<void>();
+      throw StateError('Failed to download SHA256SUMS.txt (HTTP ${response.statusCode}).');
+    }
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in response) {
+      if (cancelToken?.isCancelled ?? false) {
+        throw const DownloadCancelledException();
+      }
+      builder.add(chunk);
+    }
+    return utf8.decode(builder.takeBytes());
+  }
+
+  Future<void> _streamToPartFile({
+    required Stream<List<int>> stream,
+    required File partFile,
+    required int totalBytes,
+    CancelToken? cancelToken,
+    void Function(DownloadProgress progress)? onProgress,
+  }) async {
+    final raf = await partFile.open(mode: FileMode.write);
+    final buffer = BytesBuilder(copy: false);
+    final stopwatch = Stopwatch()..start();
+    final completer = Completer<void>();
+
+    var receivedBytes = 0;
+    var lastEmitMs = -progressThrottleInterval.inMilliseconds;
+    var lastRateSampleMs = 0;
+    var lastRateBytes = 0;
+    var smoothedBps = 0.0;
+    var deletePartOnExit = true;
+    Future<void> pendingWrite = Future<void>.value();
+    late final StreamSubscription<List<int>> subscription;
+
+    void emitProgress({bool force = false}) {
+      if (onProgress == null) return;
+      final elapsedMs = stopwatch.elapsedMilliseconds;
+      if (!force && (elapsedMs - lastEmitMs) < progressThrottleInterval.inMilliseconds) {
+        return;
+      }
+      lastEmitMs = elapsedMs;
+
+      final deltaMs = elapsedMs - lastRateSampleMs;
+      if (deltaMs >= progressThrottleInterval.inMilliseconds && receivedBytes > lastRateBytes) {
+        final instantBps = (receivedBytes - lastRateBytes) / (deltaMs / 1000.0);
+        smoothedBps = smoothedBps <= 0 ? instantBps : (smoothedBps * 0.65) + (instantBps * 0.35);
+        lastRateSampleMs = elapsedMs;
+        lastRateBytes = receivedBytes;
+      } else if (smoothedBps <= 0) {
+        final elapsedSec = stopwatch.elapsedMicroseconds / 1000000.0;
+        if (elapsedSec >= 0.001) {
+          smoothedBps = receivedBytes / elapsedSec;
+        }
+      }
+
+      final ratio = totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0.0, 1.0) : 0.0;
+      int? etaSeconds;
+      if (totalBytes > 0 && smoothedBps > 0) {
+        final remaining = (totalBytes - receivedBytes).clamp(0, totalBytes);
+        etaSeconds = remaining == 0 ? 0 : (remaining / smoothedBps).ceil();
+      }
+
+      onProgress(
+        DownloadProgress(
+          ratio: ratio,
+          receivedBytes: receivedBytes,
+          totalBytes: totalBytes,
+          bytesPerSecond: smoothedBps,
+          etaSeconds: etaSeconds,
+        ),
+      );
+    }
+
+    void abortForCancel() {
+      if (!completer.isCompleted) {
+        unawaited(subscription.cancel());
+        completer.completeError(const DownloadCancelledException());
+      }
+    }
+
+    cancelToken?.addListener(abortForCancel);
+
+    subscription = stream.listen(
+      (chunk) {
+        if (cancelToken?.isCancelled ?? false) {
+          abortForCancel();
+          return;
+        }
+        buffer.add(chunk);
+        receivedBytes += chunk.length;
+        emitProgress();
+
+        if (buffer.length >= writeBufferThresholdBytes) {
+          subscription.pause();
+          final bytesToWrite = buffer.takeBytes();
+          pendingWrite = pendingWrite.then((_) => raf.writeFrom(bytesToWrite));
+          pendingWrite.then(
+            (_) {
+              if (cancelToken?.isCancelled ?? false) {
+                abortForCancel();
+              } else if (!completer.isCompleted) {
+                subscription.resume();
+              }
+            },
+            onError: (Object err, StackTrace st) {
+              if (!completer.isCompleted) {
+                unawaited(subscription.cancel());
+                completer.completeError(err, st);
+              }
+            },
+          );
+        }
+      },
+      onDone: () async {
+        if (completer.isCompleted) return;
+        try {
+          await pendingWrite;
+          if (cancelToken?.isCancelled ?? false) {
+            completer.completeError(const DownloadCancelledException());
+            return;
+          }
+          if (buffer.isNotEmpty) {
+            await raf.writeFrom(buffer.takeBytes());
+          }
+          await raf.flush();
+          emitProgress(force: true);
+          deletePartOnExit = false;
+          completer.complete();
+        } catch (err, st) {
+          if (!completer.isCompleted) {
+            completer.completeError(err, st);
+          }
+        }
+      },
+      onError: (Object err, StackTrace st) {
+        if (!completer.isCompleted) {
+          if (cancelToken?.isCancelled ?? false) {
+            completer.completeError(const DownloadCancelledException());
+          } else {
+            completer.completeError(err, st);
+          }
+        }
+      },
+      cancelOnError: true,
+    );
+
+    try {
+      await completer.future;
+    } finally {
+      cancelToken?.removeListener(abortForCancel);
+      await subscription.cancel();
+      try {
+        await pendingWrite;
+      } catch (_) {
+        // Pending write failure already propagated or superseded by cancellation
+      }
+      buffer.clear();
+      await raf.close();
+      if (deletePartOnExit && await partFile.exists()) {
+        await partFile.delete();
+      }
+    }
+  }
+
   Future<VerifiedDownloadResult> downloadVerifyAndInstall({
     required GitHubRelease release,
     required ReleaseAsset asset,
-    void Function(double progress, int received, int total)? onProgress,
+    void Function(DownloadProgress progress)? onProgress,
     void Function(String status)? onStageChange,
+    void Function(UpdateDownloadStage stage)? onStage,
+    CancelToken? cancelToken,
   }) async {
     if (!isTrustedGitHubUrl(asset.downloadUrl)) {
       throw StateError('Rejected untrusted asset download URL: ${asset.downloadUrl}');
     }
+    if (cancelToken?.isCancelled ?? false) {
+      throw const DownloadCancelledException();
+    }
 
-    onStageChange?.call('Fetching SHA256SUMS.txt...');
     final checksumAsset = release.assets.cast<ReleaseAsset?>().firstWhere(
           (a) => a != null && a.name == 'SHA256SUMS.txt',
           orElse: () => null,
@@ -507,92 +872,145 @@ class GitHubUpdaterService {
       );
     }
 
-    final sumsResp = await _client
-        .get(
-          Uri.parse(checksumAsset.downloadUrl),
-          headers: const {'User-Agent': '${InkAppInfo.appName}/${InkAppInfo.version}'},
-        )
-        .timeout(const Duration(seconds: 15));
-    if (sumsResp.statusCode != 200) {
-      throw StateError('Failed to download SHA256SUMS.txt (HTTP ${sumsResp.statusCode}).');
+    final ioClient = _injectedClient == null ? createTunedHttpClient() : null;
+    void closeIoOnCancel() => ioClient?.close(force: true);
+    if (ioClient != null) {
+      cancelToken?.addListener(closeIoOnCancel);
     }
 
-    final checksums = parseSha256Sums(sumsResp.body);
-    final expectedSha = checksums[asset.name];
-    if (expectedSha == null) {
-      throw StateError(
-        'No SHA-256 digest entry found for ${asset.name} in SHA256SUMS.txt.',
-      );
-    }
-
-    onStageChange?.call('Downloading ${asset.name}...');
-    final dir = await _resolveTargetDirectory();
-    final safeName = sanitizeAssetFilename(asset.name);
-    final partFile = File('${dir.path}${Platform.pathSeparator}$safeName.part');
-    final finalFile = File('${dir.path}${Platform.pathSeparator}$safeName');
-    if (await partFile.exists()) await partFile.delete();
-
-    final request = http.Request('GET', Uri.parse(asset.downloadUrl))
-      ..headers['User-Agent'] = '${InkAppInfo.appName}/${InkAppInfo.version}';
-    final streamed = await _client.send(request).timeout(const Duration(minutes: 5));
-
-    final effectiveUrl = streamed.request?.url.toString() ?? asset.downloadUrl;
-    if (!isTrustedGitHubUrl(effectiveUrl)) {
-      throw StateError('Download redirected to untrusted host: $effectiveUrl');
-    }
-    if (streamed.statusCode != 200) {
-      throw StateError('Download failed with HTTP ${streamed.statusCode}');
-    }
-
-    final totalBytes = streamed.contentLength ?? asset.sizeBytes;
-    var receivedBytes = 0;
-    final sink = partFile.openWrite();
+    File? partFile;
     try {
-      await for (final chunk in streamed.stream) {
-        sink.add(chunk);
-        receivedBytes += chunk.length;
-        final ratio = totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0.0, 1.0) : 0.0;
-        onProgress?.call(ratio, receivedBytes, totalBytes);
-      }
-      await sink.flush();
-    } catch (e) {
-      await sink.close();
-      if (await partFile.exists()) await partFile.delete();
-      rethrow;
-    }
-    await sink.close();
+      onStage?.call(UpdateDownloadStage.fetchingChecksums);
+      onStageChange?.call('Fetching SHA256SUMS.txt...');
 
-    onStageChange?.call('Verifying SHA-256 signature...');
-    final digest = await sha256.bind(partFile.openRead()).first;
-    final actualSha = digest.toString().toLowerCase();
-    if (actualSha != expectedSha) {
-      if (await partFile.exists()) await partFile.delete();
-      throw StateError(
-        'SHA-256 verification failed for $safeName (expected $expectedSha, got $actualSha). Deleted corrupted file.',
+      final sumsBody = await _fetchChecksumManifest(
+        checksumAsset: checksumAsset,
+        ioClient: ioClient,
+        cancelToken: cancelToken,
       );
-    }
 
-    if (await finalFile.exists()) await finalFile.delete();
-    await partFile.rename(finalFile.path);
+      final checksums = parseSha256Sums(sumsBody);
+      final expectedSha = checksums[asset.name];
+      if (expectedSha == null) {
+        throw StateError(
+          'No SHA-256 digest entry found for ${asset.name} in SHA256SUMS.txt.',
+        );
+      }
 
-    var installLaunched = false;
-    if (currentPlatform == TargetPlatform.android) {
-      onStageChange?.call('Launching Android package installer...');
-      if (_androidInstaller != null) {
-        installLaunched = await _androidInstaller(finalFile.path);
+      if (cancelToken?.isCancelled ?? false) {
+        throw const DownloadCancelledException();
+      }
+
+      onStage?.call(UpdateDownloadStage.downloading);
+      onStageChange?.call('Downloading ${asset.name}...');
+
+      final dir = await _resolveTargetDirectory();
+      final safeName = sanitizeAssetFilename(asset.name);
+      partFile = File('${dir.path}${Platform.pathSeparator}$safeName.part');
+      final finalFile = File('${dir.path}${Platform.pathSeparator}$safeName');
+      if (await partFile.exists()) await partFile.delete();
+
+      final injected = _injectedClient;
+      if (injected != null) {
+        final request = http.Request('GET', Uri.parse(asset.downloadUrl))
+          ..headers['User-Agent'] = '${InkAppInfo.appName}/${InkAppInfo.version}';
+        final streamed = await injected.send(request).timeout(const Duration(minutes: 5));
+
+        final effectiveUrl = streamed.request?.url.toString() ?? asset.downloadUrl;
+        if (!isTrustedGitHubUrl(effectiveUrl)) {
+          throw StateError('Download redirected to untrusted host: $effectiveUrl');
+        }
+        if (streamed.statusCode != 200) {
+          throw StateError('Download failed with HTTP ${streamed.statusCode}');
+        }
+
+        final headerLen = (streamed.contentLength ?? 0) > 0 ? streamed.contentLength! : 0;
+        final totalBytes = headerLen > 0 ? headerLen : asset.sizeBytes;
+        await _streamToPartFile(
+          stream: streamed.stream,
+          partFile: partFile,
+          totalBytes: totalBytes,
+          cancelToken: cancelToken,
+          onProgress: onProgress,
+        );
       } else {
-        installLaunched = await _channel.invokeMethod<bool>(
-              'installApk',
-              {'path': finalFile.path},
-            ) ??
-            false;
+        final response = await _openTrustedGet(
+          ioClient!,
+          Uri.parse(asset.downloadUrl),
+          responseTimeout: const Duration(minutes: 10),
+          cancelToken: cancelToken,
+        );
+        if (response.statusCode != 200) {
+          await response.drain<void>();
+          throw StateError('Download failed with HTTP ${response.statusCode}');
+        }
+
+        final headerLen = response.contentLength > 0 ? response.contentLength : 0;
+        final totalBytes = headerLen > 0 ? headerLen : asset.sizeBytes;
+        await _streamToPartFile(
+          stream: response,
+          partFile: partFile,
+          totalBytes: totalBytes,
+          cancelToken: cancelToken,
+          onProgress: onProgress,
+        );
+      }
+
+      if (cancelToken?.isCancelled ?? false) {
+        if (await partFile.exists()) await partFile.delete();
+        throw const DownloadCancelledException();
+      }
+
+      onStage?.call(UpdateDownloadStage.verifyingChecksum);
+      onStageChange?.call('Verifying SHA-256 signature...');
+
+      final digest = await sha256.bind(partFile.openRead()).first;
+      if (cancelToken?.isCancelled ?? false) {
+        if (await partFile.exists()) await partFile.delete();
+        throw const DownloadCancelledException();
+      }
+
+      final actualSha = digest.toString().toLowerCase();
+      if (actualSha != expectedSha) {
+        if (await partFile.exists()) await partFile.delete();
+        throw StateError(
+          'SHA-256 verification failed for $safeName (expected $expectedSha, got $actualSha). Deleted corrupted file.',
+        );
+      }
+
+      if (await finalFile.exists()) await finalFile.delete();
+      await partFile.rename(finalFile.path);
+
+      var installLaunched = false;
+      if (currentPlatform == TargetPlatform.android) {
+        onStageChange?.call('Launching Android package installer...');
+        installLaunched = await launchAndroidInstaller(finalFile);
+      }
+
+      onStage?.call(UpdateDownloadStage.verifiedAndReady);
+      return VerifiedDownloadResult(
+        file: finalFile,
+        sha256Hex: actualSha,
+        androidInstallLaunched: installLaunched,
+      );
+    } catch (e) {
+      if (partFile != null && await partFile.exists()) {
+        try {
+          await partFile.delete();
+        } catch (_) {
+          // Best-effort cleanup
+        }
+      }
+      if (cancelToken?.isCancelled ?? false) {
+        if (e is DownloadCancelledException) rethrow;
+        throw const DownloadCancelledException();
+      }
+      rethrow;
+    } finally {
+      if (ioClient != null) {
+        cancelToken?.removeListener(closeIoOnCancel);
+        ioClient.close(force: cancelToken?.isCancelled ?? false);
       }
     }
-
-    return VerifiedDownloadResult(
-      file: finalFile,
-      sha256Hex: actualSha,
-      androidInstallLaunched: installLaunched,
-    );
   }
 }

@@ -53,7 +53,7 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos
           flutter test
-          flutter build linux --release --dart-define="GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}"
+          flutter build linux --release --dart-define="GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}" --dart-define="GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}"
           ./linux/packaging/build_linux_packages.sh "${{ github.ref_name }}" /tmp --require-all
           flutter build apk --release
           flutter build apk --release --split-per-abi
@@ -92,7 +92,7 @@ jobs:
         shell: pwsh
         run: |
           flutter pub get
-          flutter build windows --release --dart-define="GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}"
+          flutter build windows --release --dart-define="GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}" --dart-define="GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}"
           Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "${{ runner.temp }}/InkMD-${{ github.ref_name }}-Windows-x64.zip"
           $ver = "${{ github.ref_name }}".TrimStart('v')
           $resolvedBundle = (Resolve-Path "build/windows/x64/runner/Release").Path
