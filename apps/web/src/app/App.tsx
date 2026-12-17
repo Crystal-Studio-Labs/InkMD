@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback, useDeferredVa
 import {
   Download, FileText, ChevronRight, ChevronDown,
   ListTree, FolderOpen, Minimize2, Cloud, Command,
-  Printer, FileCode, LogOut, Copy, Palette, Settings, Info, Save
+  Printer, FileCode, LogOut, Copy, Palette, Settings, Info, Smartphone, X
 } from 'lucide-react';
 import { IconBtn } from '../components/IconBtn';
 import { CommandPalette, type CommandAction } from '../components/CommandPalette';
@@ -10,6 +10,7 @@ import { getInitialTheme, applyTheme, INK_THEMES, type InkTheme } from '../core/
 import { INKMD_VERSION } from '../core/changelog';
 import { SettingsModal } from '../features/settings/SettingsModal';
 import { AboutModal } from '../features/about/AboutModal';
+import { DownloadAppModal } from '../features/promo/DownloadAppModal';
 import {
   CodeMirrorEditor,
   type CodeMirrorEditorHandle,
@@ -57,15 +58,15 @@ const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [driveModalOpen, setDriveModalOpen] = useState(false);
+  const [downloadAppOpen, setDownloadAppOpen] = useState(false);
+  const [promoDismissed, setPromoDismissed] = useState<boolean>(
+    () => localStorage.getItem('inkmd_promo_dismissed') === 'true'
+  );
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [fontSize, setFontSize] = useState<number>(() => Number(localStorage.getItem('inkmd_font_size')) || 14);
   const [showLineNumbers, setShowLineNumbers] = useState<boolean>(
     () => localStorage.getItem('inkmd_line_numbers') !== 'false'
   );
-  const [autoSave, setAutoSave] = useState<boolean>(
-    () => localStorage.getItem('inkmd_auto_save') !== 'false'
-  );
-  const [dirtyDocIds, setDirtyDocIds] = useState<Set<string>>(() => new Set());
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, col: 1 });
   const [syncState, setSyncState] = useState<{
@@ -157,12 +158,6 @@ const App: React.FC = () => {
           }
         }
       }
-      setDirtyDocIds((prev) => {
-        if (!prev.has(docToSave.id)) return prev;
-        const next = new Set(prev);
-        next.delete(docToSave.id);
-        return next;
-      });
       if (manual || wroteToDisk) {
         showSaveFeedback(wroteToDisk ? 'Saved to disk' : 'Saved');
       }
@@ -177,17 +172,6 @@ const App: React.FC = () => {
       autoSaveTimerRef.current = null;
     }
     await persistDocument(activeDoc, true);
-  }, [activeDoc, persistDocument]);
-
-  const handleToggleAutoSave = useCallback(() => {
-    setAutoSave((prev) => {
-      const next = !prev;
-      localStorage.setItem('inkmd_auto_save', String(next));
-      if (next && activeDoc) {
-        void persistDocument(activeDoc, false);
-      }
-      return next;
-    });
   }, [activeDoc, persistDocument]);
 
   const updateActiveDoc = useCallback(
@@ -205,12 +189,7 @@ const App: React.FC = () => {
           return updated;
         })
       );
-      setDirtyDocIds((prev) => {
-        const next = new Set(prev);
-        next.add(activeDocId);
-        return next;
-      });
-      if (autoSave && nextUpdated) {
+      if (nextUpdated) {
         const docSnapshot = nextUpdated;
         if (autoSaveTimerRef.current !== null) {
           window.clearTimeout(autoSaveTimerRef.current);
@@ -220,7 +199,7 @@ const App: React.FC = () => {
         }, 300);
       }
     },
-    [activeDocId, autoSave, persistDocument]
+    [activeDocId, persistDocument]
   );
 
   useEffect(() => {
@@ -442,7 +421,7 @@ const App: React.FC = () => {
       { id: 'toggle-zen', category: 'View', label: zenMode ? 'Exit Zen Mode' : 'Enter Zen Mode', run: () => setZenMode((v) => !v) },
       { id: 'open-disk', category: 'File', label: 'Open Local .md File...', run: handleOpenDiskFile },
       { id: 'save-note', category: 'File', label: 'Save Current Note', shortcut: 'Ctrl+S', run: () => { void handleSaveActiveDoc(); } },
-      { id: 'toggle-autosave', category: 'File', label: autoSave ? 'Disable Auto-Save' : 'Enable Auto-Save', run: handleToggleAutoSave },
+      { id: 'get-app', category: 'App', label: 'Download Native Desktop / Android App', run: () => setDownloadAppOpen(true) },
       { id: 'export-md', category: 'Export', label: 'Export Markdown (.md)', run: () => downloadFile(markdown, filename || 'inkmd') },
       { id: 'export-html', category: 'Export', label: 'Export Styled HTML (.html)', run: () => exportHtmlFile(filename, previewRef.current) },
       { id: 'copy-html', category: 'Export', label: 'Copy Rendered HTML', run: () => copyHtmlToClipboard(previewRef.current) },
@@ -513,32 +492,12 @@ const App: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => void handleSaveActiveDoc()}
-              className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded text-xs font-medium border transition-colors ${
-                dirtyDocIds.has(activeDocId)
-                  ? 'bg-[var(--selection)] border-[var(--accent)] text-[var(--accent)]'
-                  : 'bg-[var(--bg-body)] border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-              }`}
-              title="Save Note (Ctrl+S)"
+              onClick={() => setDownloadAppOpen(true)}
+              className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)] hover:bg-[var(--accent)]/15 transition-colors"
+              title="Download InkMD for Linux, Windows & Android"
             >
-              <Save size={14} />
-              <span className="hidden sm:inline">Save</span>
-              {dirtyDocIds.has(activeDocId) && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" aria-label="Unsaved changes" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleToggleAutoSave}
-              className={`hidden md:flex items-center gap-1 px-2 py-1.5 rounded text-[11px] font-mono border transition-colors ${
-                autoSave
-                  ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-500'
-                  : 'bg-[var(--bg-body)] border-[var(--border-color)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-              title={autoSave ? 'Auto-Save is ON (Click to switch to Manual Save)' : 'Auto-Save is OFF (Click to enable Auto-Save)'}
-            >
-              <span>{autoSave ? 'Auto-Save: On' : 'Auto-Save: Off'}</span>
+              <Smartphone size={13} />
+              <span>Get App</span>
             </button>
 
             <IconBtn
@@ -673,6 +632,40 @@ const App: React.FC = () => {
         />
       )}
 
+      {!zenMode && !promoDismissed && (
+        <div className="no-print flex-none bg-[var(--bg-panel)] border-b border-[var(--border-color)] px-3 sm:px-4 py-1.5 flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="px-1.5 py-0.5 rounded bg-[var(--accent)]/15 text-[var(--accent)] font-mono text-[10px] font-semibold shrink-0">
+              NATIVE APP
+            </span>
+            <span className="text-[var(--text-secondary)] truncate">
+              Want offline desktop &amp; mobile `.md` file editing with OS file associations? Download <strong className="text-[var(--heading-color)]">InkMD {INKMD_VERSION}</strong> for Linux, Windows &amp; Android.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setDownloadAppOpen(true)}
+              className="px-2.5 py-1 rounded bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold text-[11px] transition-colors"
+            >
+              Download App
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPromoDismissed(true);
+                localStorage.setItem('inkmd_promo_dismissed', 'true');
+              }}
+              className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--heading-color)] hover:bg-[var(--bg-hover)]"
+              title="Dismiss"
+              aria-label="Dismiss native app banner"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex-1 flex overflow-hidden relative">
         {zenMode && (
           <button
@@ -748,9 +741,6 @@ const App: React.FC = () => {
           <div className="flex items-center gap-4">
             <span>Ln {cursor.line}, Col {cursor.col}</span>
             <span className="hidden sm:inline">UTF-8</span>
-            {dirtyDocIds.has(activeDocId) && !autoSave && (
-              <span className="text-[var(--accent)]">Unsaved</span>
-            )}
             {saveMessage && (
               <span className="text-emerald-500">{saveMessage}</span>
             )}
@@ -779,7 +769,6 @@ const App: React.FC = () => {
         fontSize={fontSize}
         showLineNumbers={showLineNumbers}
         syncScroll={syncScroll}
-        autoSave={autoSave}
         docCount={documents.length}
         driveConnected={syncState.connected}
         onClose={() => setSettingsOpen(false)}
@@ -787,9 +776,12 @@ const App: React.FC = () => {
         onChangeFontSize={handleChangeFontSize}
         onToggleLineNumbers={handleToggleLineNumbers}
         onToggleSyncScroll={() => setSyncScroll((v) => !v)}
-        onToggleAutoSave={handleToggleAutoSave}
         onRestoreWelcomeNote={handleRestoreWelcomeNote}
         onOpenDriveSync={() => setDriveModalOpen(true)}
+      />
+      <DownloadAppModal
+        isOpen={downloadAppOpen}
+        onClose={() => setDownloadAppOpen(false)}
       />
       <AboutModal
         isOpen={aboutOpen}
