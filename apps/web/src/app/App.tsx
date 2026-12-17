@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useMemo, useCallback, useDeferredVa
 import {
   Download, FileText, ChevronRight, ChevronDown,
   ListTree, FolderOpen, Minimize2, Cloud, Command,
-  Printer, FileCode, LogOut, Copy, Palette, Settings, Info
+  Printer, FileCode, LogOut, Copy, Palette, Settings, Info, Save
 } from 'lucide-react';
 import { IconBtn } from '../components/IconBtn';
 import { CommandPalette, type CommandAction } from '../components/CommandPalette';
@@ -62,6 +62,11 @@ const App: React.FC = () => {
   const [showLineNumbers, setShowLineNumbers] = useState<boolean>(
     () => localStorage.getItem('inkmd_line_numbers') !== 'false'
   );
+  const [autoSave, setAutoSave] = useState<boolean>(
+    () => localStorage.getItem('inkmd_auto_save') !== 'false'
+  );
+  const [dirtyDocIds, setDirtyDocIds] = useState<Set<string>>(() => new Set());
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, col: 1 });
   const [syncState, setSyncState] = useState<{
     status: 'idle' | 'syncing' | 'synced' | 'error';
@@ -73,7 +78,9 @@ const App: React.FC = () => {
   const previewRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const suppressPreviewScrollRef = useRef(false);
-  const diskFileHandleRef = useRef<any>(null);
+  const diskHandlesRef = useRef<Map<string, any>>(new Map());
+  const autoSaveTimerRef = useRef<number | null>(null);
+  const saveBannerTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     applyTheme(theme);
@@ -123,8 +130,69 @@ const App: React.FC = () => {
   const deferredMarkdown = useDeferredValue(markdown);
   const filename = activeDoc?.title ?? 'untitled';
 
+  const showSaveFeedback = useCallback((msg: string) => {
+    setSaveMessage(msg);
+    if (saveBannerTimerRef.current !== null) {
+      window.clearTimeout(saveBannerTimerRef.current);
+    }
+    saveBannerTimerRef.current = window.setTimeout(() => {
+      setSaveMessage(null);
+    }, 2400);
+  }, []);
+
+  const persistDocument = useCallback(
+    async (docToSave: InkDocument, manual = false) => {
+      await saveDocument(docToSave);
+      let wroteToDisk = false;
+      const diskHandle = diskHandlesRef.current.get(docToSave.id);
+      if (diskHandle) {
+        try {
+          const writable = await diskHandle.createWritable();
+          await writable.write(docToSave.content);
+          await writable.close();
+          wroteToDisk = true;
+        } catch {
+          if (manual) {
+            downloadFile(docToSave.content, docToSave.title || 'inkmd');
+          }
+        }
+      }
+      setDirtyDocIds((prev) => {
+        if (!prev.has(docToSave.id)) return prev;
+        const next = new Set(prev);
+        next.delete(docToSave.id);
+        return next;
+      });
+      if (manual || wroteToDisk) {
+        showSaveFeedback(wroteToDisk ? 'Saved to disk' : 'Saved');
+      }
+    },
+    [showSaveFeedback]
+  );
+
+  const handleSaveActiveDoc = useCallback(async () => {
+    if (!activeDoc) return;
+    if (autoSaveTimerRef.current !== null) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    await persistDocument(activeDoc, true);
+  }, [activeDoc, persistDocument]);
+
+  const handleToggleAutoSave = useCallback(() => {
+    setAutoSave((prev) => {
+      const next = !prev;
+      localStorage.setItem('inkmd_auto_save', String(next));
+      if (next && activeDoc) {
+        void persistDocument(activeDoc, false);
+      }
+      return next;
+    });
+  }, [activeDoc, persistDocument]);
+
   const updateActiveDoc = useCallback(
     (patch: Partial<InkDocument>) => {
+      let nextUpdated: InkDocument | null = null;
       setDocuments((prev) =>
         prev.map((doc) => {
           if (doc.id !== activeDocId) return doc;
@@ -133,12 +201,26 @@ const App: React.FC = () => {
             ...patch,
             updatedAt: new Date().toISOString(),
           };
-          saveDocument(updated);
+          nextUpdated = updated;
           return updated;
         })
       );
+      setDirtyDocIds((prev) => {
+        const next = new Set(prev);
+        next.add(activeDocId);
+        return next;
+      });
+      if (autoSave && nextUpdated) {
+        const docSnapshot = nextUpdated;
+        if (autoSaveTimerRef.current !== null) {
+          window.clearTimeout(autoSaveTimerRef.current);
+        }
+        autoSaveTimerRef.current = window.setTimeout(() => {
+          void persistDocument(docSnapshot, false);
+        }, 300);
+      }
     },
-    [activeDocId]
+    [activeDocId, autoSave, persistDocument]
   );
 
   useEffect(() => {
@@ -148,25 +230,14 @@ const App: React.FC = () => {
         setPaletteOpen((prev) => !prev);
       } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (diskFileHandleRef.current) {
-          diskFileHandleRef.current
-            .createWritable()
-            .then(async (writable: any) => {
-              await writable.write(markdown);
-              await writable.close();
-            })
-            .catch(() => downloadFile(markdown, filename || 'inkmd'));
-        } else {
-          downloadFile(markdown, filename || 'inkmd');
-        }
+        void handleSaveActiveDoc();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [markdown, filename]);
+  }, [handleSaveActiveDoc]);
 
   const handleSelectDoc = (id: string) => {
-    diskFileHandleRef.current = null;
     setActiveDocId(id);
     setActiveDocumentId(id);
     setOpenTabIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
@@ -242,11 +313,12 @@ const App: React.FC = () => {
         });
         const file = await handle.getFile();
         const content = await file.text();
-        diskFileHandleRef.current = handle;
         const doc = createNewDocument(file.name.replace(/\.(md|markdown|txt)$/i, ''), content);
+        diskHandlesRef.current.set(doc.id, handle);
         await saveDocument(doc);
         setDocuments((prev) => [doc, ...prev]);
         handleSelectDoc(doc.id);
+        showSaveFeedback(`Opened ${file.name}`);
         return;
       } catch {
         // Cancelled
@@ -369,7 +441,9 @@ const App: React.FC = () => {
       { id: 'mode-preview', category: 'View', label: 'Switch to Preview Only', run: () => setViewMode('preview') },
       { id: 'toggle-zen', category: 'View', label: zenMode ? 'Exit Zen Mode' : 'Enter Zen Mode', run: () => setZenMode((v) => !v) },
       { id: 'open-disk', category: 'File', label: 'Open Local .md File...', run: handleOpenDiskFile },
-      { id: 'export-md', category: 'Export', label: 'Export Markdown (.md)', shortcut: 'Ctrl+S', run: () => downloadFile(markdown, filename || 'inkmd') },
+      { id: 'save-note', category: 'File', label: 'Save Current Note', shortcut: 'Ctrl+S', run: () => { void handleSaveActiveDoc(); } },
+      { id: 'toggle-autosave', category: 'File', label: autoSave ? 'Disable Auto-Save' : 'Enable Auto-Save', run: handleToggleAutoSave },
+      { id: 'export-md', category: 'Export', label: 'Export Markdown (.md)', run: () => downloadFile(markdown, filename || 'inkmd') },
       { id: 'export-html', category: 'Export', label: 'Export Styled HTML (.html)', run: () => exportHtmlFile(filename, previewRef.current) },
       { id: 'copy-html', category: 'Export', label: 'Copy Rendered HTML', run: () => copyHtmlToClipboard(previewRef.current) },
       { id: 'export-pdf', category: 'Export', label: 'Print / Save as PDF', run: () => window.print() },
@@ -436,6 +510,36 @@ const App: React.FC = () => {
               <span>{markdown.length} ch</span>
               <span>~{readTimeMin}m</span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => void handleSaveActiveDoc()}
+              className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded text-xs font-medium border transition-colors ${
+                dirtyDocIds.has(activeDocId)
+                  ? 'bg-[var(--selection)] border-[var(--accent)] text-[var(--accent)]'
+                  : 'bg-[var(--bg-body)] border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+              }`}
+              title="Save Note (Ctrl+S)"
+            >
+              <Save size={14} />
+              <span className="hidden sm:inline">Save</span>
+              {dirtyDocIds.has(activeDocId) && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" aria-label="Unsaved changes" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToggleAutoSave}
+              className={`hidden md:flex items-center gap-1 px-2 py-1.5 rounded text-[11px] font-mono border transition-colors ${
+                autoSave
+                  ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-500'
+                  : 'bg-[var(--bg-body)] border-[var(--border-color)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+              }`}
+              title={autoSave ? 'Auto-Save is ON (Click to switch to Manual Save)' : 'Auto-Save is OFF (Click to enable Auto-Save)'}
+            >
+              <span>{autoSave ? 'Auto-Save: On' : 'Auto-Save: Off'}</span>
+            </button>
 
             <IconBtn
               onClick={cycleTheme}
@@ -644,6 +748,12 @@ const App: React.FC = () => {
           <div className="flex items-center gap-4">
             <span>Ln {cursor.line}, Col {cursor.col}</span>
             <span className="hidden sm:inline">UTF-8</span>
+            {dirtyDocIds.has(activeDocId) && !autoSave && (
+              <span className="text-[var(--accent)]">Unsaved</span>
+            )}
+            {saveMessage && (
+              <span className="text-emerald-500">{saveMessage}</span>
+            )}
             {syncState.message && (
               <span className={syncState.status === 'error' ? 'text-red-400' : syncState.status === 'synced' ? 'text-emerald-400' : 'text-[var(--accent)]'}>
                 {syncState.message}
@@ -669,6 +779,7 @@ const App: React.FC = () => {
         fontSize={fontSize}
         showLineNumbers={showLineNumbers}
         syncScroll={syncScroll}
+        autoSave={autoSave}
         docCount={documents.length}
         driveConnected={syncState.connected}
         onClose={() => setSettingsOpen(false)}
@@ -676,6 +787,7 @@ const App: React.FC = () => {
         onChangeFontSize={handleChangeFontSize}
         onToggleLineNumbers={handleToggleLineNumbers}
         onToggleSyncScroll={() => setSyncScroll((v) => !v)}
+        onToggleAutoSave={handleToggleAutoSave}
         onRestoreWelcomeNote={handleRestoreWelcomeNote}
         onOpenDriveSync={() => setDriveModalOpen(true)}
       />

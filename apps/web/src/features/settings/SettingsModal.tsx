@@ -27,6 +27,7 @@ interface SettingsModalProps {
   fontSize: number;
   showLineNumbers: boolean;
   syncScroll: boolean;
+  autoSave?: boolean;
   docCount: number;
   driveConnected?: boolean;
   initialTab?: SettingsTab;
@@ -35,6 +36,7 @@ interface SettingsModalProps {
   onChangeFontSize: (size: number) => void;
   onToggleLineNumbers: () => void;
   onToggleSyncScroll: () => void;
+  onToggleAutoSave?: () => void;
   onRestoreWelcomeNote: () => void;
   onOpenDriveSync?: () => void;
 }
@@ -59,6 +61,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   fontSize,
   showLineNumbers,
   syncScroll,
+  autoSave = true,
   docCount,
   driveConnected = false,
   initialTab = 'appearance',
@@ -67,6 +70,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeFontSize,
   onToggleLineNumbers,
   onToggleSyncScroll,
+  onToggleAutoSave,
   onRestoreWelcomeNote,
   onOpenDriveSync,
 }) => {
@@ -336,6 +340,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       className="accent-[var(--accent)] w-4 h-4 shrink-0"
                     />
                   </label>
+
+                  {onToggleAutoSave && (
+                    <label className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-body)] p-4 flex items-center justify-between gap-4 cursor-pointer hover:bg-[var(--bg-hover)] transition-colors">
+                      <div>
+                        <div className="font-semibold text-[var(--heading-color)]">
+                          Auto-Save Changes
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                          Automatically save edits to IndexedDB and opened local .md files as you type
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={autoSave}
+                        onChange={onToggleAutoSave}
+                        className="accent-[var(--accent)] w-4 h-4 shrink-0"
+                      />
+                    </label>
+                  )}
                 </div>
 
                 <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-body)] p-4 flex items-start gap-3">
