@@ -48,7 +48,6 @@ jobs:
           sudo install -m 0755 /tmp/appimagetool /usr/local/bin/appimagetool
 
       - name: Configure Android Release Keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         working-directory: apps/flutter/android
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -56,13 +55,15 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "${{ runner.temp }}/inkmd-release.jks"
-          cat > key.properties <<EOF
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "${{ runner.temp }}/inkmd-release.jks"
+            cat > key.properties <<EOF
           storePassword=${ANDROID_STORE_PASSWORD}
           keyPassword=${ANDROID_KEY_PASSWORD}
           keyAlias=${ANDROID_KEY_ALIAS}
           storeFile=${{ runner.temp }}/inkmd-release.jks
           EOF
+          fi
 
       - name: Build Flutter Linux & Android APKs
         working-directory: apps/flutter
