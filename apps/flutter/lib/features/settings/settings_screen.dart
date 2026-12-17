@@ -21,6 +21,8 @@ class SettingsScreen extends StatefulWidget {
   final String? driveEmail;
   final ValueChanged<InkColorTheme> onChangeTheme;
   final ValueChanged<double> onChangeFontSize;
+  final bool autoSave;
+  final ValueChanged<bool>? onToggleAutoSave;
   final Future<void> Function() onChooseStorageFolder;
   final VoidCallback onOpenDriveSync;
   final VoidCallback onReplayTutorial;
@@ -39,6 +41,8 @@ class SettingsScreen extends StatefulWidget {
     required this.driveEmail,
     required this.onChangeTheme,
     required this.onChangeFontSize,
+    this.autoSave = true,
+    this.onToggleAutoSave,
     required this.onChooseStorageFolder,
     required this.onOpenDriveSync,
     required this.onReplayTutorial,
@@ -55,6 +59,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late InkColorTheme _selectedTheme;
   late double _fontSize;
+  late bool _autoSave;
   late SettingsSection _activeSection;
   int _mobileTabIndex = 0; // 0 = Settings, 1 = Changelog
   UpdateCheckResult? _updateResult;
@@ -65,6 +70,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _selectedTheme = widget.activeTheme;
     _fontSize = widget.fontSize;
+    _autoSave = widget.autoSave;
     _activeSection = widget.initialSection;
     _mobileTabIndex = widget.initialSection == SettingsSection.changelog ? 1 : 0;
     _updateResult = widget.initialUpdateResult;
@@ -520,6 +526,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
+        if (widget.onToggleAutoSave != null) ...[
+          const SizedBox(height: 12),
+          Material(
+            color: spec.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(11),
+              side: BorderSide(color: spec.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: SwitchListTile(
+              value: _autoSave,
+              activeThumbColor: spec.accent,
+              title: Text(
+                'Auto-Save Changes',
+                style: TextStyle(color: spec.heading, fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                'Automatically save edits to your vault and opened local .md files as you type',
+                style: TextStyle(color: spec.textMuted, fontSize: 11.5),
+              ),
+              onChanged: (next) {
+                setState(() => _autoSave = next);
+                widget.onToggleAutoSave?.call(next);
+              },
+            ),
+          ),
+        ],
       ],
     );
   }

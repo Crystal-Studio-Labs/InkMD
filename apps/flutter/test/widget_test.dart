@@ -312,4 +312,42 @@ void main() {
     expect(find.text('release-notes'), findsWidgets);
     expect(find.textContaining('Opened straight from CLI argument.'), findsWidgets);
   });
+
+  testWidgets('Save button and Auto-Save toggle track unsaved edits cleanly',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({'inkmd_onboarding_done': true});
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      const InkMdApp(
+        skipSplash: true,
+        vaultService: LocalVaultService(enableDiskIo: false),
+        enableUpdateCheck: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Auto-Save: On'), findsOneWidget);
+    expect(find.byTooltip('Save Note (Ctrl+S)'), findsOneWidget);
+
+    await tester.tap(find.text('Auto-Save: On'));
+    await tester.pumpAndSettle();
+    expect(find.text('Auto-Save: Off'), findsOneWidget);
+
+    final editorField = find.byWidgetPredicate(
+      (w) => w is TextField && w.maxLines == null,
+    );
+    await tester.enterText(editorField, '# Manual Save Draft');
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.textContaining('Unsaved'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Save Note (Ctrl+S)'));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Unsaved'), findsNothing);
+    expect(find.textContaining('Saved untitled.md'), findsOneWidget);
+  });
 }

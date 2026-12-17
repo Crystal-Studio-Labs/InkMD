@@ -46,6 +46,7 @@ class InkMdApp extends StatefulWidget {
 class _InkMdAppState extends State<InkMdApp> {
   static const _themeKey = 'inkmd_color_theme';
   static const _fontSizeKey = 'inkmd_font_size';
+  static const _autoSaveKey = 'inkmd_auto_save';
   static const _onboardingKey = 'inkmd_onboarding_done';
 
   late final LocalVaultService _vaultService;
@@ -53,6 +54,7 @@ class _InkMdAppState extends State<InkMdApp> {
 
   InkColorTheme _colorTheme = InkMdThemes.defaultTheme;
   double _fontSize = 14.0;
+  bool _autoSave = true;
   String? _workspacePath;
   _AppStage _stage = _AppStage.splash;
   bool _onboardingDone = false;
@@ -77,6 +79,7 @@ class _InkMdAppState extends State<InkMdApp> {
       await prefs.setString(_themeKey, InkMdThemes.specOf(resolvedTheme).key);
     }
     final savedFontSize = prefs.getDouble(_fontSizeKey);
+    final savedAutoSave = prefs.getBool(_autoSaveKey) ?? true;
     final done = prefs.getBool(_onboardingKey) ?? false;
     await _vaultService.ensureDefaultVaultDirectory();
     final path = await _vaultService.getWorkspaceDirectoryPath();
@@ -86,6 +89,7 @@ class _InkMdAppState extends State<InkMdApp> {
       if (savedFontSize != null && savedFontSize >= 12 && savedFontSize <= 20) {
         _fontSize = savedFontSize;
       }
+      _autoSave = savedAutoSave;
       _workspacePath = path;
       _onboardingDone = done;
     });
@@ -107,6 +111,12 @@ class _InkMdAppState extends State<InkMdApp> {
     setState(() => _fontSize = size);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble(_fontSizeKey, size);
+  }
+
+  Future<void> _toggleAutoSave(bool next) async {
+    setState(() => _autoSave = next);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_autoSaveKey, next);
   }
 
   Future<String?> _chooseStorageFolder() async {
@@ -154,6 +164,7 @@ class _InkMdAppState extends State<InkMdApp> {
       home = EditorScreen(
         activeTheme: _colorTheme,
         fontSize: _fontSize,
+        autoSave: _autoSave,
         workspacePath: _workspacePath,
         initialFilePath: widget.initialFilePath,
         vaultService: _vaultService,
@@ -162,6 +173,7 @@ class _InkMdAppState extends State<InkMdApp> {
         onChangeTheme: _changeColorTheme,
         onCycleTheme: _cycleColorTheme,
         onChangeFontSize: _changeFontSize,
+        onToggleAutoSave: _toggleAutoSave,
         onChooseStorageFolder: _chooseStorageFolder,
         onReplayTutorial: () => setState(() => _stage = _AppStage.tutorial),
       );
@@ -179,6 +191,7 @@ class _InkMdAppState extends State<InkMdApp> {
 class EditorScreen extends StatefulWidget {
   final InkColorTheme activeTheme;
   final double fontSize;
+  final bool autoSave;
   final String? workspacePath;
   final String? initialFilePath;
   final LocalVaultService vaultService;
@@ -187,6 +200,7 @@ class EditorScreen extends StatefulWidget {
   final ValueChanged<InkColorTheme> onChangeTheme;
   final VoidCallback onCycleTheme;
   final ValueChanged<double> onChangeFontSize;
+  final ValueChanged<bool> onToggleAutoSave;
   final Future<String?> Function() onChooseStorageFolder;
   final VoidCallback onReplayTutorial;
 
@@ -194,6 +208,7 @@ class EditorScreen extends StatefulWidget {
     super.key,
     required this.activeTheme,
     required this.fontSize,
+    this.autoSave = true,
     required this.workspacePath,
     this.initialFilePath,
     required this.vaultService,
@@ -202,6 +217,7 @@ class EditorScreen extends StatefulWidget {
     required this.onChangeTheme,
     required this.onCycleTheme,
     required this.onChangeFontSize,
+    required this.onToggleAutoSave,
     required this.onChooseStorageFolder,
     required this.onReplayTutorial,
   });
@@ -222,6 +238,7 @@ class _EditorScreenState extends State<EditorScreen> {
   List<String> _openTabIds = [];
   String _activeDocId = '';
   String _debouncedPreview = '';
+  final Set<String> _dirtyDocIds = <String>{};
   double _splitRatio = 0.5;
   FlutterViewMode _viewMode = FlutterViewMode.split;
   bool _syncing = false;
@@ -354,6 +371,7 @@ class _EditorScreenState extends State<EditorScreen> {
         content: content,
         createdAt: now,
         updatedAt: now,
+        externalPath: file.path,
       );
     } catch (_) {
       return null;
@@ -435,18 +453,42 @@ class _EditorScreenState extends State<EditorScreen> {
     }
   }
 
+  Future<void> _saveActiveDocument() async {
+    _debounceTimer?.cancel();
+    if (_documents.isEmpty) return;
+    final activeDoc = _documents.firstWhere(
+      (d) => d.id == _activeDocId,
+      orElse: () => _documents.first,
+    );
+    final hasExt = activeDoc.externalPath != null && activeDoc.externalPath!.isNotEmpty;
+    setState(() {
+      _debouncedPreview = activeDoc.content;
+      _dirtyDocIds.remove(activeDoc.id);
+      _statusMessage = hasExt
+          ? 'Saved ${activeDoc.title}.md to disk'
+          : 'Saved ${activeDoc.title}.md';
+    });
+    await _persistVault(activeDoc: activeDoc);
+  }
+
   void _updateActiveContent(String content) {
     InkDocument? updatedDoc;
-    _documents = _documents.map((d) {
-      if (d.id != _activeDocId) return d;
-      updatedDoc = d.copyWith(content: content, updatedAt: DateTime.now().toUtc());
-      return updatedDoc!;
-    }).toList();
+    setState(() {
+      _documents = _documents.map((d) {
+        if (d.id != _activeDocId) return d;
+        updatedDoc = d.copyWith(content: content, updatedAt: DateTime.now().toUtc());
+        return updatedDoc!;
+      }).toList();
+      _dirtyDocIds.add(_activeDocId);
+    });
     _debounceTimer?.cancel();
     _debounceTimer = Timer(const Duration(milliseconds: 140), () {
       if (!mounted) return;
       setState(() => _debouncedPreview = content);
-      _persistVault(activeDoc: updatedDoc);
+      if (widget.autoSave && updatedDoc != null) {
+        setState(() => _dirtyDocIds.remove(updatedDoc!.id));
+        _persistVault(activeDoc: updatedDoc);
+      }
     });
   }
 
@@ -458,8 +500,12 @@ class _EditorScreenState extends State<EditorScreen> {
         updatedDoc = d.copyWith(title: title, updatedAt: DateTime.now().toUtc());
         return updatedDoc!;
       }).toList();
+      _dirtyDocIds.add(_activeDocId);
     });
-    _persistVault(activeDoc: updatedDoc);
+    if (widget.autoSave && updatedDoc != null) {
+      _dirtyDocIds.remove(updatedDoc!.id);
+      _persistVault(activeDoc: updatedDoc);
+    }
   }
 
   void _insertSyntax(String prefix, [String suffix = '', String placeholder = 'text']) {
@@ -592,6 +638,7 @@ class _EditorScreenState extends State<EditorScreen> {
       content: content,
       createdAt: DateTime.now().toUtc(),
       updatedAt: DateTime.now().toUtc(),
+      externalPath: path,
     );
     _setDocuments([newDoc, ..._documents], newDoc.id);
     await _persistVault(activeDoc: newDoc);
@@ -632,12 +679,19 @@ class _EditorScreenState extends State<EditorScreen> {
         builder: (_) => SettingsScreen(
           activeTheme: widget.activeTheme,
           fontSize: widget.fontSize,
+          autoSave: widget.autoSave,
           workspacePath: widget.workspacePath,
           docCount: _documents.length,
           driveConnected: _driveService.isConnected,
           driveEmail: _driveService.connectedEmail,
           onChangeTheme: widget.onChangeTheme,
           onChangeFontSize: widget.onChangeFontSize,
+          onToggleAutoSave: (next) {
+            widget.onToggleAutoSave(next);
+            if (next) {
+              _saveActiveDocument();
+            }
+          },
           onChooseStorageFolder: () async {
             final chosen = await widget.onChooseStorageFolder();
             if (chosen != null) {
@@ -753,6 +807,24 @@ class _EditorScreenState extends State<EditorScreen> {
         IconButton(icon: const Icon(Icons.format_quote, size: 18), tooltip: 'Quote', onPressed: () => _insertSyntax('> ', '', 'quote')),
         IconButton(icon: const Icon(Icons.link, size: 18), tooltip: 'Link', onPressed: () => _insertSyntax('[', '](https://)', 'link')),
         IconButton(icon: const Icon(Icons.functions, size: 18), tooltip: 'Math', onPressed: () => _insertSyntax('\n\$\$\n', '\n\$\$\n', 'E = mc^2')),
+        const SizedBox(width: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: FilterChip(
+            label: Text(
+              widget.autoSave ? 'Auto-Save: On' : 'Auto-Save: Off',
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+            ),
+            selected: widget.autoSave,
+            onSelected: (next) {
+              widget.onToggleAutoSave(next);
+              if (next) {
+                _saveActiveDocument();
+              }
+            },
+            visualDensity: VisualDensity.compact,
+          ),
+        ),
       ],
     );
   }
@@ -771,7 +843,12 @@ class _EditorScreenState extends State<EditorScreen> {
         ? _documents.firstWhere((d) => d.id == _activeDocId, orElse: () => _documents.first)
         : null;
 
-    return Scaffold(
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _saveActiveDocument,
+        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _saveActiveDocument,
+      },
+      child: Scaffold(
       drawer: Drawer(
         backgroundColor: spec.surface,
         child: SafeArea(
@@ -967,6 +1044,30 @@ class _EditorScreenState extends State<EditorScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  Icons.save_outlined,
+                  size: 19,
+                  color: _dirtyDocIds.contains(_activeDocId) ? spec.accent : null,
+                ),
+                if (_dirtyDocIds.contains(_activeDocId))
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(color: spec.accent, shape: BoxShape.circle),
+                    ),
+                  ),
+              ],
+            ),
+            onPressed: _saveActiveDocument,
+            tooltip: 'Save Note (Ctrl+S)',
+          ),
           IconButton(
             icon: Icon(
               effectiveMode == FlutterViewMode.preview
@@ -1202,7 +1303,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 children: [
                   Flexible(
                     child: Text(
-                      'Ln $_cursorLine, Col $_cursorCol | $_wordCount w${_statusMessage != null ? ' | $_statusMessage' : ''}',
+                      'Ln $_cursorLine, Col $_cursorCol | $_wordCount w${!widget.autoSave && _dirtyDocIds.contains(_activeDocId) ? ' | Unsaved' : ''}${_statusMessage != null ? ' | $_statusMessage' : ''}',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontFamily: 'monospace', fontSize: 11, color: spec.textMuted),
                     ),
@@ -1216,6 +1317,7 @@ class _EditorScreenState extends State<EditorScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

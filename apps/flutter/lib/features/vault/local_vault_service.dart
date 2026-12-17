@@ -82,6 +82,13 @@ class LocalVaultService {
   }
 
   Future<void> saveDocumentFile(InkDocument doc) async {
+    if (!kIsWeb && enableDiskIo && doc.externalPath != null && doc.externalPath!.trim().isNotEmpty) {
+      try {
+        await File(doc.externalPath!).writeAsString(doc.content);
+      } catch (_) {
+        // Ignore if original path became read-only or unavailable
+      }
+    }
     final dir = await _resolveWritableDirectory();
     if (dir == null) return;
     try {

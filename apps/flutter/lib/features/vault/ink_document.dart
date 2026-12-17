@@ -9,6 +9,7 @@ class InkDocument {
   final String? driveFileId;
   final DateTime? lastSyncedAt;
   final String? syncedHash;
+  final String? externalPath;
 
   const InkDocument({
     required this.id,
@@ -19,6 +20,7 @@ class InkDocument {
     this.driveFileId,
     this.lastSyncedAt,
     this.syncedHash,
+    this.externalPath,
   });
 
   InkDocument copyWith({
@@ -28,6 +30,7 @@ class InkDocument {
     String? driveFileId,
     DateTime? lastSyncedAt,
     String? syncedHash,
+    String? externalPath,
   }) {
     return InkDocument(
       id: id,
@@ -38,6 +41,7 @@ class InkDocument {
       driveFileId: driveFileId ?? this.driveFileId,
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
       syncedHash: syncedHash ?? this.syncedHash,
+      externalPath: externalPath ?? this.externalPath,
     );
   }
 
@@ -50,6 +54,7 @@ class InkDocument {
         if (driveFileId != null) 'driveFileId': driveFileId,
         if (lastSyncedAt != null) 'lastSyncedAt': lastSyncedAt!.toIso8601String(),
         if (syncedHash != null) 'syncedHash': syncedHash,
+        if (externalPath != null) 'externalPath': externalPath,
       };
 
   factory InkDocument.fromJson(Map<String, dynamic> json) {
@@ -64,6 +69,7 @@ class InkDocument {
           ? DateTime.parse(json['lastSyncedAt'] as String)
           : null,
       syncedHash: json['syncedHash'] as String?,
+      externalPath: json['externalPath'] as String?,
     );
   }
 
