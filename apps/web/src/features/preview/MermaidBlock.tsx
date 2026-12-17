@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import { Copy, Check, Download } from 'lucide-react';
+import { isDarkTheme, resolveTheme } from '../../core/theme';
 
 let mermaidLastDark: boolean | null = null;
 const svgCache = new Map<string, string>();
@@ -13,7 +14,7 @@ export const MermaidBlock: React.FC<MermaidBlockProps> = React.memo(({ chart }) 
   const id = useId().replace(/:/g, '');
   const isDark =
     typeof document !== 'undefined' &&
-    ['midnight', 'nordic'].includes(document.documentElement.getAttribute('data-theme') ?? 'paper');
+    isDarkTheme(resolveTheme(document.documentElement.getAttribute('data-theme')));
   const cacheKey = `${isDark ? 'dark' : 'light'}:${trimmed}`;
 
   const [svg, setSvg] = useState<string>(() => svgCache.get(cacheKey) ?? '');

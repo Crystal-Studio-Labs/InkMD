@@ -2,12 +2,14 @@ import React, { useState, useRef, useEffect, useMemo, useCallback, useDeferredVa
 import {
   Download, FileText, ChevronRight, ChevronDown,
   ListTree, FolderOpen, Minimize2, Cloud, Command,
-  Printer, FileCode, LogOut, Copy, Palette, Settings
+  Printer, FileCode, LogOut, Copy, Palette, Settings, Info
 } from 'lucide-react';
 import { IconBtn } from '../components/IconBtn';
 import { CommandPalette, type CommandAction } from '../components/CommandPalette';
 import { getInitialTheme, applyTheme, INK_THEMES, type InkTheme } from '../core/theme';
+import { INKMD_VERSION } from '../core/changelog';
 import { SettingsModal } from '../features/settings/SettingsModal';
+import { AboutModal } from '../features/about/AboutModal';
 import {
   CodeMirrorEditor,
   type CodeMirrorEditorHandle,
@@ -53,6 +55,7 @@ const App: React.FC = () => {
   const [zenMode, setZenMode] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [driveModalOpen, setDriveModalOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [fontSize, setFontSize] = useState<number>(() => Number(localStorage.getItem('inkmd_font_size')) || 14);
@@ -347,14 +350,15 @@ const App: React.FC = () => {
 
   const commandActions: CommandAction[] = useMemo(
     () => [
-      { id: 'theme-cycle', category: 'Theme', label: 'Cycle Color Theme (Paper / Midnight / Nordic / Sepia)', run: cycleTheme },
+      { id: 'theme-cycle', category: 'Theme', label: 'Cycle Color Theme (6 Palettes)', run: cycleTheme },
       ...INK_THEMES.map((t) => ({
         id: `theme-${t.id}`,
         category: 'Theme',
         label: `Switch Theme: ${t.label}`,
         run: () => setTheme(t.id),
       })),
-      { id: 'open-settings', category: 'App', label: 'Open Settings & About', run: () => setSettingsOpen(true) },
+      { id: 'open-settings', category: 'App', label: 'Open Settings', run: () => setSettingsOpen(true) },
+      { id: 'open-about', category: 'App', label: 'About InkMD', run: () => setAboutOpen(true) },
       { id: 'restore-guide', category: 'Vault', label: 'Load Sample Welcome Guide Note', run: handleRestoreWelcomeNote },
       { id: 'new-note', category: 'Vault', label: 'Create New Note Tab', run: handleCreateDoc },
       { id: 'delete-note', category: 'Vault', label: 'Delete Current Note', run: () => { if (activeDoc && window.confirm(`Delete "${activeDoc.title || 'untitled'}.md"?`)) handleDeleteDoc(activeDoc.id); } },
@@ -385,7 +389,7 @@ const App: React.FC = () => {
         const file = e.dataTransfer.files?.[0];
         if (file) importFileObject(file);
       }}
-      className="flex flex-col h-screen overflow-hidden bg-[var(--bg-body)] text-[var(--text-primary)] font-sans selection:bg-orange-500/30"
+      className="flex flex-col h-screen overflow-hidden bg-[var(--bg-body)] text-[var(--text-primary)] font-sans selection:bg-[var(--selection)]"
     >
       <input
         ref={fileInputRef}
@@ -409,7 +413,7 @@ const App: React.FC = () => {
               <h1 className="font-bold text-[var(--heading-color)] text-xs sm:text-sm tracking-wide leading-none">
                 INK<span className="text-[var(--accent)]">MD</span>
               </h1>
-              <span className="hidden sm:inline text-[10px] text-[var(--text-muted)] font-mono mt-0.5">v1.0.1</span>
+              <span className="hidden sm:inline text-[10px] text-[var(--text-muted)] font-mono mt-0.5">v{INKMD_VERSION}</span>
             </div>
           </div>
 
@@ -443,7 +447,13 @@ const App: React.FC = () => {
             <IconBtn
               onClick={() => setSettingsOpen(true)}
               icon={<Settings size={16} />}
-              label="Settings & About"
+              label="Settings"
+            />
+
+            <IconBtn
+              onClick={() => setAboutOpen(true)}
+              icon={<Info size={16} />}
+              label="About InkMD"
             />
 
             <button
@@ -660,12 +670,19 @@ const App: React.FC = () => {
         showLineNumbers={showLineNumbers}
         syncScroll={syncScroll}
         docCount={documents.length}
+        driveConnected={syncState.connected}
         onClose={() => setSettingsOpen(false)}
         onChangeTheme={setTheme}
         onChangeFontSize={handleChangeFontSize}
         onToggleLineNumbers={handleToggleLineNumbers}
         onToggleSyncScroll={() => setSyncScroll((v) => !v)}
         onRestoreWelcomeNote={handleRestoreWelcomeNote}
+        onOpenDriveSync={() => setDriveModalOpen(true)}
+      />
+      <AboutModal
+        isOpen={aboutOpen}
+        docCount={documents.length}
+        onClose={() => setAboutOpen(false)}
       />
       <DriveConnectModal
         isOpen={driveModalOpen}

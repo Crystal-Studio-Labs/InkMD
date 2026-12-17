@@ -22,25 +22,6 @@ html[data-theme="paper"] {
   color-scheme: light;
 }
 
-html[data-theme="sepia"] {
-  --bg-body: #fbf7f0;
-  --bg-panel: #f5efe4;
-  --bg-hover: #ebe2d2;
-  --border-color: #dfd3bf;
-  --text-primary: #3b2f24;
-  --text-secondary: #685643;
-  --text-muted: #8b7660;
-  --heading-color: #241b13;
-  --code-bg: #efe6d6;
-  --code-text: #9a3412;
-  --pre-bg: #29211a;
-  --pre-header-bg: #1e1812;
-  --accent: #b45309;
-  --accent-hover: #92400e;
-  --selection: rgba(180, 83, 9, 0.2);
-  color-scheme: light;
-}
-
 html[data-theme="midnight"] {
   --bg-body: #121212;
   --bg-panel: #1a1a1a;
@@ -76,6 +57,63 @@ html[data-theme="nordic"] {
   --accent: #38bdf8;
   --accent-hover: #0284c7;
   --selection: rgba(56, 189, 248, 0.22);
+  color-scheme: dark;
+}
+
+html[data-theme="obsidian"] {
+  --bg-body: #000000;
+  --bg-panel: #0a0a0d;
+  --bg-hover: #171520;
+  --border-color: #272235;
+  --text-primary: #f1eff7;
+  --text-secondary: #a8a2bc;
+  --text-muted: #716b87;
+  --heading-color: #ffffff;
+  --code-bg: #151221;
+  --code-text: #c084fc;
+  --pre-bg: #050507;
+  --pre-header-bg: #110e19;
+  --accent: #a855f7;
+  --accent-hover: #9333ea;
+  --selection: rgba(168, 85, 247, 0.24);
+  color-scheme: dark;
+}
+
+html[data-theme="forest"] {
+  --bg-body: #0b1914;
+  --bg-panel: #10241d;
+  --bg-hover: #173329;
+  --border-color: #1f4235;
+  --text-primary: #e2f2eb;
+  --text-secondary: #98bcae;
+  --text-muted: #658d7e;
+  --heading-color: #f3fbf7;
+  --code-bg: #152e25;
+  --code-text: #34d399;
+  --pre-bg: #07120e;
+  --pre-header-bg: #0e2019;
+  --accent: #10b981;
+  --accent-hover: #059669;
+  --selection: rgba(16, 185, 129, 0.22);
+  color-scheme: dark;
+}
+
+html[data-theme="tokyo"] {
+  --bg-body: #16161e;
+  --bg-panel: #1d1e29;
+  --bg-hover: #292b3b;
+  --border-color: #2f3347;
+  --text-primary: #e2e5f4;
+  --text-secondary: #9aa2c4;
+  --text-muted: #677094;
+  --heading-color: #f8f9ff;
+  --code-bg: #232534;
+  --code-text: #fb7185;
+  --pre-bg: #111118;
+  --pre-header-bg: #1a1b26;
+  --accent: #f43f5e;
+  --accent-hover: #e11d48;
+  --selection: rgba(244, 63, 94, 0.24);
   color-scheme: dark;
 }
 

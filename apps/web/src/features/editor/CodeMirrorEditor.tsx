@@ -89,12 +89,14 @@ const lightHighlight = HighlightStyle.define([
 
 const PALETTE: Record<
   InkTheme,
-  { bg: string; panel: string; hover: string; border: string; text: string; muted: string; accent: string }
+  { bg: string; panel: string; hover: string; border: string; text: string; muted: string; accent: string; selection: string }
 > = {
-  paper: { bg: '#ffffff', panel: '#f8fafc', hover: '#f1f5f9', border: '#e2e8f0', text: '#1e293b', muted: '#94a3b8', accent: '#ea580c' },
-  sepia: { bg: '#fbf7f0', panel: '#f5efe4', hover: '#ebe2d2', border: '#dfd3bf', text: '#3b2f24', muted: '#8b7660', accent: '#b45309' },
-  midnight: { bg: '#121212', panel: '#1a1a1a', hover: '#262626', border: '#333333', text: '#d4d4d4', muted: '#525252', accent: '#f97316' },
-  nordic: { bg: '#0f172a', panel: '#1e293b', hover: '#334155', border: '#334155', text: '#e2e8f0', muted: '#64748b', accent: '#38bdf8' },
+  paper: { bg: '#ffffff', panel: '#f8fafc', hover: '#f1f5f9', border: '#e2e8f0', text: '#1e293b', muted: '#94a3b8', accent: '#ea580c', selection: 'rgba(234, 88, 12, 0.18)' },
+  midnight: { bg: '#121212', panel: '#1a1a1a', hover: '#262626', border: '#333333', text: '#d4d4d4', muted: '#525252', accent: '#f97316', selection: 'rgba(249, 115, 22, 0.25)' },
+  nordic: { bg: '#0f172a', panel: '#1e293b', hover: '#334155', border: '#334155', text: '#e2e8f0', muted: '#64748b', accent: '#38bdf8', selection: 'rgba(56, 189, 248, 0.22)' },
+  obsidian: { bg: '#000000', panel: '#0a0a0d', hover: '#171520', border: '#272235', text: '#f1eff7', muted: '#716b87', accent: '#a855f7', selection: 'rgba(168, 85, 247, 0.24)' },
+  forest: { bg: '#0b1914', panel: '#10241d', hover: '#173329', border: '#1f4235', text: '#e2f2eb', muted: '#658d7e', accent: '#10b981', selection: 'rgba(16, 185, 129, 0.22)' },
+  tokyo: { bg: '#16161e', panel: '#1d1e29', hover: '#292b3b', border: '#2f3347', text: '#e2e5f4', muted: '#677094', accent: '#f43f5e', selection: 'rgba(244, 63, 94, 0.24)' },
 };
 
 function buildThemeExtension(theme: InkTheme, fontSize: number) {
@@ -123,7 +125,7 @@ function buildThemeExtension(theme: InkTheme, fontSize: number) {
           borderLeftWidth: '2px',
         },
         '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
-          backgroundColor: dark ? 'rgba(249, 115, 22, 0.25)' : 'rgba(234, 88, 12, 0.18)',
+          backgroundColor: p.selection,
         },
         '.cm-activeLine': {
           backgroundColor: dark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(15, 23, 42, 0.03)',
