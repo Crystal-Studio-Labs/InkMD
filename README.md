@@ -119,15 +119,15 @@ InkMD **v1.0.3** ships first-class **Web**, **Desktop**, and **Mobile** builds f
 
 | Area | Capabilities Included |
 | :--- | :--- |
-| **Editing Engine** | **Web:** CodeMirror 6 with syntax highlighting, code folding, inline Find & Replace (`Ctrl+F`), Undo/Redo, line numbers, drag-and-drop `.md` opening, and synchronized split scrolling.<br>**Native App:** Multi-tab editor with live cursor line/column + word counter and quick syntax insertion toolbar. |
+| **Editing Engine** | **Web:** CodeMirror 6 with syntax highlighting, code folding, inline Find & Replace (`Ctrl+F`), Undo/Redo, line numbers, drag-and-drop `.md` opening, automatic IndexedDB persistence, `Ctrl+S` local write-back, and synchronized split scrolling.<br>**Native App:** Multi-tab editor with **Save (`Ctrl+S` / `Cmd+S`)**, **Auto-Save: On/Off** toggle, dirty-state badge, external `.md` in-place write-back, live cursor line/column + word counter, and quick syntax toolbar. |
 | **Modern Markdown & Math** | Full **CommonMark + GFM** (tables, task lists, strikethrough, footnotes, emoji shortcodes, interactive preview task toggling), **KaTeX** inline (`$...$`) & display (`$$...$$`) equations including matrices, `aligned` blocks, `cases`, and `\boxed{}`, **lazy-loaded Mermaid** flowcharts/diagrams with SVG copy & download, **Obsidian-style callouts** (`[!NOTE]`, `[!TIP]`, `[!WARNING]`), and **YAML frontmatter** metadata cards. |
 | **Power-User Navigation** | Keyboard-driven **Command Palette (`Ctrl+K`)**, inline **`/` Slash Menu**, collapsible **Vault** explorer (create, rename, delete, search notes), and clickable **Outline** heading tree. |
 | **6 Studio Color Themes** | **Paper Light** *(default white/light theme)* alongside 5 dark palettes — **Midnight Dark**, **Nordic Slate**, **Obsidian AMOLED**, **Forest Pine**, and **Tokyo Dusk** — synced across editor, preview, modals, code blocks, and Mermaid diagrams. |
 | **Separated Settings & About InkMD** | **Settings** is cleanly separated into dedicated tabs/sections (**Appearance**, **Editor**, **Workspace / Storage & Sync**, offline **Changelog**, and status-only **Updates** on native with zero release-notes clutter) alongside a dedicated **About InkMD** view in the top bar and drawer. |
 | **4-Step Native Welcome Intro** | Interactive 4-step onboarding flow on Desktop & Mobile covering the InkMD overview, live preview across all 6 studio themes, offline vault folder setup, and `drive.file` privacy guide. |
-| **Fast Verified Native Updater** | Native clients check GitHub Releases from a status-only **Updates** view and stream installers via a tuned `HttpClient` with 256 KB buffered disk writes and a dedicated 4-stage **Download Progress** modal (live speed MB/s, ETA, cancel & `.part` cleanup, and `SHA256SUMS.txt` verification). |
+| **Fast Verified Native Updater** | Native clients check GitHub Releases from a status-only **Updates** view. Desktop clients stream installers via a tuned `HttpClient` with 256 KB buffered writes and a 4-stage **Download Progress** modal (`SHA256SUMS.txt` verified), close the running instance, clean old files, and relaunch seamlessly; Android opens verified releases in the browser (no `REQUEST_INSTALL_PACKAGES`). |
 | **Desktop Integration** | Windows Inno Setup wizard and Linux XDG setup register `.md` / `.markdown` associations so double-clicking or running `inkmd notes.md` opens files directly (`<= 5 MB` safe UTF-8 check). |
-| **Two-Way Google Drive Sync** | Uses Google's least-privilege `drive.file` scope targeting only an `InkMD/` folder in your Drive. Automatically reconciles remote/local edits and preserves conflict copies (`<title> (conflict ...).md`) if edited offline on multiple devices. |
+| **Two-Way Google Drive Sync** | Branded Google Drive Sync modal (`drive.file` scope) targeting only an `InkMD/` folder in your Drive, with live connection status, automatic conflict-copy preservation (`<title> (conflict ...).md`), and PKCE OAuth on Desktop / native `google_sign_in` on Android. |
 | **Exports & Offline PWA** | Export notes to **`.md`**, standalone themed **`.html`**, or **Print / PDF**; install as an offline-capable Web PWA or native desktop/mobile binary. |
 
 ---
@@ -141,6 +141,7 @@ InkMD **v1.0.3** ships first-class **Web**, **Desktop**, and **Mobile** builds f
 ### Editor Shortcuts
 | Action | Shortcut |
 | :--- | :--- |
+| Save / Write Back Note | `Ctrl+S` / `Cmd+S` |
 | Open Command Palette | `Ctrl+K` / `Cmd+K` |
 | Find & Replace in Editor | `Ctrl+F` / `Cmd+F` |
 | Bold Selection | `Ctrl+B` / `Cmd+B` |
