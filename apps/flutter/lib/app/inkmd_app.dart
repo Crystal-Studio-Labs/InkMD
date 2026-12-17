@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/theme.dart';
+import '../features/about/about_screen.dart';
 import '../features/editor/slash_menu.dart';
 import '../features/onboarding/splash_screen.dart';
 import '../features/onboarding/welcome_tutorial.dart';
@@ -71,13 +72,17 @@ class _InkMdAppState extends State<InkMdApp> {
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
     final savedThemeKey = prefs.getString(_themeKey);
+    final resolvedTheme = InkMdThemes.fromKey(savedThemeKey);
+    if (savedThemeKey != null && savedThemeKey != InkMdThemes.specOf(resolvedTheme).key) {
+      await prefs.setString(_themeKey, InkMdThemes.specOf(resolvedTheme).key);
+    }
     final savedFontSize = prefs.getDouble(_fontSizeKey);
     final done = prefs.getBool(_onboardingKey) ?? false;
     await _vaultService.ensureDefaultVaultDirectory();
     final path = await _vaultService.getWorkspaceDirectoryPath();
     if (!mounted) return;
     setState(() {
-      _colorTheme = InkMdThemes.fromKey(savedThemeKey);
+      _colorTheme = resolvedTheme;
       if (savedFontSize != null && savedFontSize >= 12 && savedFontSize <= 20) {
         _fontSize = savedFontSize;
       }
@@ -141,6 +146,7 @@ class _InkMdAppState extends State<InkMdApp> {
       home = WelcomeTutorialScreen(
         themeSpec: activeSpec,
         workspacePath: _workspacePath,
+        onChangeTheme: _changeColorTheme,
         onChooseStorageFolder: _chooseStorageFolder,
         onFinish: _finishTutorial,
       );
@@ -651,6 +657,25 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  void _openAbout() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AboutScreen(
+          themeSpec: InkMdThemes.specOf(widget.activeTheme),
+          docCount: _documents.length,
+          workspacePath: widget.workspacePath,
+          driveConnected: _driveService.isConnected,
+          driveEmail: _driveService.connectedEmail,
+          onReplayTutorial: widget.onReplayTutorial,
+          initialUpdateResult: _latestUpdateResult,
+          onCheckUpdates: _manualCheckUpdates,
+          onOpenUpdateDialog: _openUpdateDialog,
+          onOpenSettings: _openSettings,
+        ),
+      ),
+    );
+  }
+
   Future<void> _syncDrive() async {
     try {
       setState(() {
@@ -835,7 +860,7 @@ class _EditorScreenState extends State<EditorScreen> {
               Divider(height: 1, color: spec.border),
               ListTile(
                 leading: Icon(Icons.settings_outlined, size: 18, color: spec.textSecondary),
-                title: Text('Settings & About', style: TextStyle(fontSize: 13, color: spec.textPrimary)),
+                title: Text('Settings', style: TextStyle(fontSize: 13, color: spec.textPrimary)),
                 trailing: _latestUpdateResult?.hasUpdate == true
                     ? Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -855,8 +880,16 @@ class _EditorScreenState extends State<EditorScreen> {
                 },
               ),
               ListTile(
-                leading: Icon(Icons.help_outline, size: 18, color: spec.textSecondary),
-                title: Text('Welcome Tutorial', style: TextStyle(fontSize: 13, color: spec.textPrimary)),
+                leading: Icon(Icons.info_outline, size: 18, color: spec.textSecondary),
+                title: Text('About InkMD', style: TextStyle(fontSize: 13, color: spec.textPrimary)),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openAbout();
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.school_outlined, size: 18, color: spec.textSecondary),
+                title: Text('Welcome Intro', style: TextStyle(fontSize: 13, color: spec.textPrimary)),
                 onTap: () {
                   Navigator.pop(context);
                   widget.onReplayTutorial();
@@ -995,8 +1028,13 @@ class _EditorScreenState extends State<EditorScreen> {
               ),
               onPressed: _openSettings,
               tooltip: _latestUpdateResult?.hasUpdate == true
-                  ? 'Settings & About (Update available!)'
-                  : 'Settings & About',
+                  ? 'Settings (Update available!)'
+                  : 'Settings',
+            ),
+            IconButton(
+              icon: const Icon(Icons.info_outline, size: 19),
+              onPressed: _openAbout,
+              tooltip: 'About InkMD',
             ),
             IconButton(icon: const Icon(Icons.folder_open, size: 20), onPressed: _openLocalFile, tooltip: 'Open .md'),
             IconButton(
@@ -1027,6 +1065,7 @@ class _EditorScreenState extends State<EditorScreen> {
                 if (value == 'copy') Clipboard.setData(ClipboardData(text: _controller.text));
                 if (value == 'theme') widget.onCycleTheme();
                 if (value == 'settings') _openSettings();
+                if (value == 'about') _openAbout();
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(value: 'new', child: Text('New Note')),
@@ -1035,7 +1074,8 @@ class _EditorScreenState extends State<EditorScreen> {
                 const PopupMenuItem(value: 'export', child: Text('Export .md')),
                 const PopupMenuItem(value: 'copy', child: Text('Copy Markdown')),
                 PopupMenuItem(value: 'theme', child: Text('Cycle Theme (${spec.label})')),
-                const PopupMenuItem(value: 'settings', child: Text('Settings & About')),
+                const PopupMenuItem(value: 'settings', child: Text('Settings')),
+                const PopupMenuItem(value: 'about', child: Text('About InkMD')),
               ],
             ),
         ],

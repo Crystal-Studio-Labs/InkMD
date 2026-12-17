@@ -4,7 +4,9 @@ enum InkColorTheme {
   paperLight,
   midnightDark,
   nordicSlate,
-  sepiaWarm,
+  obsidianAmoled,
+  forestPine,
+  tokyoDusk,
 }
 
 class InkThemeSpec {
@@ -140,21 +142,55 @@ class InkMdThemes {
       codeBackground: Color(0xFF1E293B),
     ),
     InkThemeSpec(
-      id: InkColorTheme.sepiaWarm,
-      key: 'sepia',
-      label: 'Sepia Warm',
-      description: 'Gentle eye-care warm paper',
-      isDark: false,
-      background: Color(0xFFFBF7F0),
-      surface: Color(0xFFF5EFE4),
-      hover: Color(0xFFEBE2D2),
-      border: Color(0xFFDFD3BF),
-      textPrimary: Color(0xFF3B2F24),
-      textSecondary: Color(0xFF685643),
-      textMuted: Color(0xFF8B7660),
-      heading: Color(0xFF241B13),
-      accent: Color(0xFFB45309),
-      codeBackground: Color(0xFFEFE6D6),
+      id: InkColorTheme.obsidianAmoled,
+      key: 'obsidian',
+      label: 'Obsidian AMOLED',
+      description: 'Pure black with electric violet',
+      isDark: true,
+      background: Color(0xFF000000),
+      surface: Color(0xFF0B0B10),
+      hover: Color(0xFF161622),
+      border: Color(0xFF272736),
+      textPrimary: Color(0xFFF4F4F5),
+      textSecondary: Color(0xFFA1A1AA),
+      textMuted: Color(0xFF71717A),
+      heading: Color(0xFFFFFFFF),
+      accent: Color(0xFFA855F7),
+      codeBackground: Color(0xFF14141D),
+    ),
+    InkThemeSpec(
+      id: InkColorTheme.forestPine,
+      key: 'forest',
+      label: 'Forest Pine',
+      description: 'Deep evergreen emerald dark',
+      isDark: true,
+      background: Color(0xFF0B1914),
+      surface: Color(0xFF11241D),
+      hover: Color(0xFF183329),
+      border: Color(0xFF214235),
+      textPrimary: Color(0xFFE6F4EE),
+      textSecondary: Color(0xFF9AC2B3),
+      textMuted: Color(0xFF689483),
+      heading: Color(0xFFF4FBF7),
+      accent: Color(0xFF10B981),
+      codeBackground: Color(0xFF152C23),
+    ),
+    InkThemeSpec(
+      id: InkColorTheme.tokyoDusk,
+      key: 'tokyo',
+      label: 'Tokyo Dusk',
+      description: 'Indigo twilight with rose ink',
+      isDark: true,
+      background: Color(0xFF16161E),
+      surface: Color(0xFF1F1F2B),
+      hover: Color(0xFF2A2A3B),
+      border: Color(0xFF34344A),
+      textPrimary: Color(0xFFE2E4F3),
+      textSecondary: Color(0xFFA0A4C0),
+      textMuted: Color(0xFF6E7291),
+      heading: Color(0xFFF8F9FF),
+      accent: Color(0xFFF43F5E),
+      codeBackground: Color(0xFF242433),
     ),
   ];
 
@@ -163,8 +199,12 @@ class InkMdThemes {
   }
 
   static InkColorTheme fromKey(String? key) {
+    final normalized = key?.trim().toLowerCase();
+    if (normalized == null || normalized.isEmpty || normalized == 'sepia') {
+      return defaultTheme;
+    }
     for (final spec in all) {
-      if (spec.key == key) return spec.id;
+      if (spec.key == normalized) return spec.id;
     }
     return defaultTheme;
   }
