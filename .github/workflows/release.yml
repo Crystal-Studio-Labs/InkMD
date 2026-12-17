@@ -47,6 +47,23 @@ jobs:
           curl -fsSL https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o /tmp/appimagetool
           sudo install -m 0755 /tmp/appimagetool /usr/local/bin/appimagetool
 
+      - name: Configure Android Release Keystore
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        working-directory: apps/flutter/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "${{ runner.temp }}/inkmd-release.jks"
+          cat > key.properties <<EOF
+          storePassword=${ANDROID_STORE_PASSWORD}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=${{ runner.temp }}/inkmd-release.jks
+          EOF
+
       - name: Build Flutter Linux & Android APKs
         working-directory: apps/flutter
         run: |
@@ -61,6 +78,10 @@ jobs:
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "/tmp/InkMD-${{ github.ref_name }}-Android-arm64-v8a.apk"
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "/tmp/InkMD-${{ github.ref_name }}-Android-armeabi-v7a.apk"
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk "/tmp/InkMD-${{ github.ref_name }}-Android-x86_64.apk"
+
+      - name: Clean Up Android Signing Artifacts
+        if: always()
+        run: rm -f apps/flutter/android/key.properties "${{ runner.temp }}/inkmd-release.jks"
 
       - name: Upload Web, Linux & Android Release Assets
         uses: softprops/action-gh-release@v2
