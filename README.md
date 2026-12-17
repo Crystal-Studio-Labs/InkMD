@@ -51,14 +51,14 @@ Built by **[Crystal Studio Labs](https://github.com/Crystal-Studio-Labs)** with 
 
 ## 📱 Platforms & Installers
 
-InkMD **v1.0.2** ships first-class **Web**, **Desktop**, and **Mobile** builds from a single unified monorepo. Every downloadable binary is published with cryptographic **`SHA256SUMS.txt`** verification on [GitHub Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest).
+InkMD **v1.0.3** ships first-class **Web**, **Desktop**, and **Mobile** builds from a single unified monorepo. Every downloadable binary is published with cryptographic **`SHA256SUMS.txt`** verification on [GitHub Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest).
 
 | Platform | Package / Distribution | Storage & Integration | Download / Access |
 | :--- | :--- | :--- | :--- |
-| **Web / PWA** | React 19 + Vite 6 + CodeMirror 6 | Offline IndexedDB, Service Worker, File System Access API, Google Identity Services | [Open ink-md.vercel.app](https://ink-md.vercel.app/) · [Web Bundle](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
-| **Windows (x64)** | Inno Setup 6 GUI Wizard (`InkMD-v1.0.2-Windows-x64-Setup.exe`) & Portable `.zip` | Opt-out `.md`/`.markdown` file associations, Start Menu, Desktop shortcut, Uninstaller, CLI open, PKCE Drive sync, fast 256 KB buffered updater | [Windows Setup (.exe) & Portable (.zip)](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
-| **Linux (x64)** | Self-Extracting GUI Wizard (`InkMD-v1.0.2-Linux-x64-Setup.run`), `.AppImage`, `.deb`, `.tar.gz` | User (`~/.local`) or System (`/opt/inkmd`), XDG `.desktop` + `.md`/`.markdown` MIME registration, `inkmd-uninstall`, PKCE Drive sync, fast 256 KB buffered updater | [Linux Setup (.run / AppImage / deb)](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
-| **Android** | Universal + Architecture-Split APKs (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | Scoped offline folder vault, native `google_sign_in`, fast 256 KB buffered GitHub release updater with SHA-256 progress modal | [Android APKs](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
+| **Web / PWA** | React 19 + Vite 6 + CodeMirror 6 | Automatic IndexedDB persistence, Service Worker, File System Access API (`Ctrl+S` write-back), Google Drive Sync, Native App promo | [Open ink-md.vercel.app](https://ink-md.vercel.app/) · [Web Bundle](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
+| **Windows (x64)** | Inno Setup 6 GUI Wizard (`InkMD-v1.0.3-Windows-x64-Setup.exe`) & Portable `.zip` | Save (`Ctrl+S`) + Auto-Save toggle, in-place `.md` write-back, clean auto-update replacement, opt-out `.md`/`.markdown` associations, PKCE Drive sync | [Windows Setup (.exe) & Portable (.zip)](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
+| **Linux (x64)** | Self-Extracting GUI Wizard (`InkMD-v1.0.3-Linux-x64-Setup.run`), `.AppImage`, `.deb`, `.tar.gz` | Save (`Ctrl+S`) + Auto-Save toggle, User (`~/.local`) or System (`/opt/inkmd`), clean in-place auto-update replacement, XDG `.desktop` + MIME, PKCE Drive sync | [Linux Setup (.run / AppImage / deb)](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
+| **Android** | Universal + Architecture-Split APKs (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | Save + Auto-Save toggle, scoped offline vault, native `google_sign_in`, Play-compliant browser-handed GitHub updates (no `REQUEST_INSTALL_PACKAGES`) | [Android APKs](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
 
 > [!NOTE]
 > Native **macOS** and **iOS** apps build cleanly from [`apps/flutter`](apps/flutter/README.md) using `flutter build macos` / `flutter build ios` on Apple hardware.
@@ -225,13 +225,13 @@ flutter run -d linux   # or -d windows / -d <android-device-id>
   ```bash
   cd apps/flutter
   flutter build linux --release
-  ./linux/packaging/build_linux_packages.sh v1.0.2 /tmp
+  ./linux/packaging/build_linux_packages.sh v1.0.3 /tmp
   ```
 - **Windows Inno Setup Wizard (`-Setup.exe`) & `.zip`**:
   ```powershell
   cd apps\flutter
   flutter build windows --release
-  ISCC.exe /DMyAppVersion=1.0.2 windows\packaging\inkmd_installer.iss
+  ISCC.exe /DMyAppVersion=1.0.3 windows\packaging\inkmd_installer.iss
   ```
 - **Android Release APKs**:
   ```bash

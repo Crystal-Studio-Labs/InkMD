@@ -52,7 +52,8 @@ If you discover a security vulnerability in **InkMD**, please report it responsi
 - **HTTP Security Headers (`vercel.json`)**: Strict `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy` headers protect `https://ink-md.vercel.app/`.
 
 ### 4. Cryptographically Verified Native Updates
-- Native in-app release downloads verify GitHub HTTPS origins (`api.github.com`, `github.com`, `objects.githubusercontent.com`) and enforce exact **SHA-256 checksum validation against `SHA256SUMS.txt`** before launching platform installers or Android APKs. Any mismatched or corrupted payload is deleted automatically.
+- Desktop in-app release downloads verify GitHub HTTPS origins (`api.github.com`, `github.com`, `objects.githubusercontent.com`) and enforce exact **SHA-256 checksum validation against `SHA256SUMS.txt`** before launching platform setup wizards. Any mismatched or corrupted payload is deleted automatically.
+- Android builds omit `REQUEST_INSTALL_PACKAGES` and direct APK-installer intents for Google Play Store compliance, handing off verified GitHub Release URLs to the system browser instead.
 
 ---
 
