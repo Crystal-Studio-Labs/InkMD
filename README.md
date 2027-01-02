@@ -80,50 +80,43 @@ InkMD **v1.0.5** ships first-class **Web**, **Desktop**, and **Mobile** builds f
 
 ## 🖼️ Preview Gallery
 
-### Primary Cross-Form-Factor Showcase
-
 <table align="center">
-  <thead>
-    <tr>
-      <th width="70%">Desktop Workspace — Split Editor &amp; Live KaTeX/Mermaid Preview (Paper Light)</th>
-      <th width="30%">Mobile View — Responsive Layout</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center" valign="middle">
-        <img src="assets/InkMD%20-%20Desktop%20View.png" alt="InkMD Desktop View" width="100%" />
-      </td>
-      <td align="center" valign="middle">
-        <img src="assets/InkMD%20-%20Mobile%20View.jpg" alt="InkMD Mobile View" width="240" />
-      </td>
-    </tr>
-  </tbody>
-</table>
-
-### Themes, Navigation & Workspace Controls
-
-<table align="center">
-  <thead>
-    <tr>
-      <th width="33%">Midnight Dark — Outline, KaTeX &amp; Mermaid</th>
-      <th width="33%">Nordic Slate — Vault &amp; Command Palette (<code>Ctrl+K</code>)</th>
-      <th width="33%">Settings, Color Themes &amp; Offline Vault</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center" valign="middle">
-        <img src="assets/InkMD%20-%20Midnight%20Dark.png" alt="InkMD Midnight Dark Theme with Outline, Math, and Mermaid" width="100%" />
-      </td>
-      <td align="center" valign="middle">
-        <img src="assets/InkMD%20-%20Command%20Palette.png" alt="InkMD Command Palette and Vault Sidebar on Nordic Slate" width="100%" />
-      </td>
-      <td align="center" valign="middle">
-        <img src="assets/InkMD%20-%20Settings%20%26%20Themes.png" alt="InkMD Settings and Color Themes Panel" width="100%" />
-      </td>
-    </tr>
-  </tbody>
+  <tr>
+    <td align="center" width="25%">
+      <img src="assets/mockups/01-welcome.png" alt="InkMD Welcome — Math, Mermaid & Pure Focus" width="100%" /><br />
+      <sub><strong>Welcome &amp; Onboarding</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/mockups/02-editor.png" alt="InkMD Markdown Editor" width="100%" /><br />
+      <sub><strong>Markdown Editor</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/mockups/03-live-preview.png" alt="InkMD Live Preview — KaTeX & Code Blocks" width="100%" /><br />
+      <sub><strong>KaTeX &amp; Code Preview</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/mockups/04-local-first.png" alt="InkMD Local-First Plain .md Vault" width="100%" /><br />
+      <sub><strong>Local-First Vault</strong></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="25%">
+      <img src="assets/mockups/05-drive-sync.png" alt="InkMD Conflict-Safe Google Drive Sync" width="100%" /><br />
+      <sub><strong>Conflict-Safe Drive Sync</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/mockups/06-light-themes.png" alt="InkMD 4 Calibrated Light Themes" width="100%" /><br />
+      <sub><strong>4 Light Themes</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/mockups/07-dark-themes.png" alt="InkMD 5 Studio Dark Palettes" width="100%" /><br />
+      <sub><strong>5 Dark Palettes</strong></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/mockups/08-conclusion.png" alt="InkMD — Write Anywhere. Own Your Notes." width="100%" /><br />
+      <sub><strong>Cross-Platform Studio</strong></sub>
+    </td>
+  </tr>
 </table>
 
 ---
