@@ -40,7 +40,9 @@ jobs:
 
       - name: Dart formatting check
         working-directory: apps/flutter
-        run: dart format --output=none --set-exit-if-changed lib test
+        run: |
+          flutter pub get
+          dart format --output=none --set-exit-if-changed lib test
 
   web:
     name: Web (Typecheck, Vitest, Build)
