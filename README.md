@@ -18,6 +18,16 @@ Built by **[Crystal Studio Labs](https://github.com/Crystal-Studio-Labs)** with 
   <a href="#-quick-start--build">🚀 Quick Start</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/Crystal-Studio-Labs/InkMD/releases/latest">
+    <img src="assets/badges/get-it-on-github.png" alt="Get it on GitHub" height="60" />
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://crystalstudiolabs.itch.io/inkmd">
+    <img src="assets/badges/available-on-itchio.svg" alt="Available on itch.io" height="60" />
+  </a>
+</p>
+
 <!-- Core Tech Stack -->
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
@@ -52,16 +62,6 @@ Built by **[Crystal Studio Labs](https://github.com/Crystal-Studio-Labs)** with 
 ---
 
 ## 📱 Platforms & Installers
-
-<p align="left">
-  <a href="https://github.com/Crystal-Studio-Labs/InkMD/releases/latest">
-    <img src="assets/badges/get-it-on-github.png" alt="Get it on GitHub" height="64" />
-  </a>
-  &nbsp;&nbsp;
-  <a href="https://crystalstudiolabs.itch.io/inkmd">
-    <img src="assets/badges/available-on-itchio.svg" alt="Available on itch.io" height="64" />
-  </a>
-</p>
 
 InkMD **v1.0.5** ships first-class **Web**, **Desktop**, and **Mobile** builds from a single unified monorepo. Every release is published atomically with an **Ed25519-signed `update.json` manifest** (`update.json.sig`) and **`SHA256SUMS.txt`** checksums on [GitHub Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) and mirrored on [itch.io](https://crystalstudiolabs.itch.io/inkmd).
 
