@@ -32,3 +32,6 @@ apps/flutter/build/
 apps/flutter/**/*.g.dart
 apps/flutter/.flutter-plugins-dependencies
 **/.kotlin/
+
+__pycache__/
+*.pyc
