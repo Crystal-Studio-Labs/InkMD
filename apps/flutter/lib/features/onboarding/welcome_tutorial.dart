@@ -88,36 +88,120 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
     final t = widget.themeSpec;
     final isLast = _pageIndex == _totalSteps - 1;
 
+    final pageView = PageView(
+      controller: _pageController,
+      onPageChanged: (idx) => setState(() => _pageIndex = idx),
+      children: [
+        _buildStepWelcome(t),
+        _buildStepTheme(t),
+        _buildStepStorage(t),
+        _buildStepDriveSync(t),
+      ],
+    );
+
     return Scaffold(
       backgroundColor: t.background,
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        color: t.background,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            child: Column(
-              children: [
-                _buildTopBar(t),
-                Expanded(
-                  child: PageView(
-                    controller: _pageController,
-                    onPageChanged: (idx) => setState(() => _pageIndex = idx),
-                    children: [
-                      _buildStepWelcome(t),
-                      _buildStepTheme(t),
-                      _buildStepStorage(t),
-                      _buildStepDriveSync(t),
-                    ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 720) {
+            final backdrop = Color.alphaBlend(
+              t.isDark
+                  ? Colors.black.withAlpha(80)
+                  : Colors.black.withAlpha(14),
+              t.background,
+            );
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              color: backdrop,
+              child: SafeArea(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: 920,
+                        maxHeight: 640,
+                      ),
+                      child: Material(
+                        color: t.background,
+                        elevation: t.isDark ? 16 : 8,
+                        shadowColor:
+                            Colors.black.withAlpha(t.isDark ? 130 : 40),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: BorderSide(color: t.border),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                                vertical: 14,
+                              ),
+                              decoration: BoxDecoration(
+                                color: t.surface,
+                                border: Border(
+                                  bottom: BorderSide(color: t.border),
+                                ),
+                              ),
+                              child: _buildTopBar(t),
+                            ),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 28,
+                                  vertical: 8,
+                                ),
+                                child: pageView,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                                vertical: 14,
+                              ),
+                              decoration: BoxDecoration(
+                                color: t.surface,
+                                border: Border(
+                                  top: BorderSide(color: t.border),
+                                ),
+                              ),
+                              child: _buildDesktopBottomControls(t, isLast),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                _buildBottomControls(t, isLast),
-              ],
+              ),
+            );
+          }
+
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            color: t.background,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 16,
+                ),
+                child: Column(
+                  children: [
+                    _buildTopBar(t),
+                    Expanded(child: pageView),
+                    const SizedBox(height: 12),
+                    _buildBottomControls(t, isLast),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -694,6 +778,92 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildDesktopBottomControls(InkThemeSpec t, bool isLast) {
+    return Row(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              for (var i = 0; i < _totalSteps; i++)
+                GestureDetector(
+                  onTap: () => _goToStep(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    margin: const EdgeInsets.only(right: 6),
+                    width: i == _pageIndex ? 24 : 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: i == _pageIndex ? t.accent : t.border,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  'Developed By ${InkAppInfo.developer}',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: t.textMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 16),
+        if (_pageIndex > 0) ...[
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: t.textPrimary,
+              side: BorderSide(color: t.border),
+              minimumSize: const Size(86, 40),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(9),
+              ),
+            ),
+            onPressed: () => _goToStep(_pageIndex - 1),
+            child: const Text(
+              'Back',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(width: 10),
+        ],
+        SizedBox(
+          height: 40,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: t.accent,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 22),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(9),
+              ),
+            ),
+            onPressed: () {
+              if (isLast) {
+                widget.onFinish();
+              } else {
+                _goToStep(_pageIndex + 1);
+              }
+            },
+            child: Text(
+              isLast ? 'Start Writing' : 'Continue',
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
