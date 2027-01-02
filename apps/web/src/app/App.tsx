@@ -1,13 +1,21 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback, useDeferredValue } from 'react';
+import React, {
+  useState,
+  useRef,
+  useEffect,
+  useMemo,
+  useCallback,
+  useDeferredValue,
+  useSyncExternalStore,
+} from 'react';
 import {
   Download, FileText, ChevronRight, ChevronDown,
   ListTree, FolderOpen, Minimize2, Command,
-  Printer, FileCode, LogOut, Copy, Palette, Settings, Info, Smartphone, X
+  Printer, FileCode, LogOut, Copy, Palette, Settings, Info, Smartphone, X,
+  CheckCircle2, AlertTriangle, AlertCircle
 } from 'lucide-react';
 import { IconBtn } from '../components/IconBtn';
 import { CommandPalette, type CommandAction } from '../components/CommandPalette';
-import { ToastContainer } from '../components/ToastContainer';
-import { ConfirmDialog } from '../components/InAppDialog';
+import { AlertDialog, ConfirmDialog } from '../components/InAppDialog';
 import {
   getInitialTheme,
   applyTheme,
@@ -24,6 +32,11 @@ import {
   saveNotificationPrefs,
   pushNotification,
   requestOsNotificationPermission,
+  subscribeNotifications,
+  getToasts,
+  dismissNotification,
+  selectDriveSyncNotification,
+  type NotificationLevel,
   type NotificationPrefs,
 } from '../core/notifications';
 import { SettingsModal } from '../features/settings/SettingsModal';
@@ -60,7 +73,12 @@ import {
   clearDriveToken,
   requestDriveAuth,
   runTwoWaySync,
-  mergeSyncResults,
+  mergeSyncResultsDetailed,
+  checkRemoteNameExists,
+  renameRemoteFile,
+  sanitizeDriveFilename,
+  type SyncMode,
+  type SyncableInkDocument,
 } from '../features/sync/googleDriveSync';
 import {
   DriveConnectModal,
@@ -69,7 +87,106 @@ import {
 } from '../features/sync/DriveConnectModal';
 
 const MAX_LOCAL_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
-const AUTO_SYNC_DEBOUNCE_MS = 1800;
+const AUTO_SYNC_DEBOUNCE_MS = 2500;
+
+const TOAST_LEVEL_STYLES: Record<
+  NotificationLevel,
+  { border: string; icon: React.ReactNode; bar: string }
+> = {
+  success: {
+    border: 'border-emerald-500/40',
+    icon: <CheckCircle2 size={15} className="text-emerald-500 shrink-0 mt-0.5" />,
+    bar: 'bg-emerald-500',
+  },
+  warning: {
+    border: 'border-amber-500/40',
+    icon: <AlertTriangle size={15} className="text-amber-500 shrink-0 mt-0.5" />,
+    bar: 'bg-amber-500',
+  },
+  error: {
+    border: 'border-red-500/45',
+    icon: <AlertCircle size={15} className="text-red-500 shrink-0 mt-0.5" />,
+    bar: 'bg-red-500',
+  },
+  info: {
+    border: 'border-[var(--accent)]/40',
+    icon: <Info size={15} className="text-[var(--accent)] shrink-0 mt-0.5" />,
+    bar: 'bg-[var(--accent)]',
+  },
+};
+
+const ActionToastHost: React.FC = () => {
+  const items = useSyncExternalStore(subscribeNotifications, getToasts, getToasts);
+  if (items.length === 0) return null;
+
+  return (
+    <div
+      aria-live="polite"
+      aria-atomic="false"
+      className="no-print fixed bottom-10 right-4 z-[60] flex flex-col gap-2 w-[min(22rem,calc(100vw-2rem))] pointer-events-none"
+    >
+      {items.map((toast) => {
+        const style = TOAST_LEVEL_STYLES[toast.level];
+        return (
+          <div
+            key={toast.id}
+            role={toast.level === 'error' ? 'alert' : 'status'}
+            className={`toast-enter pointer-events-auto relative overflow-hidden rounded-lg border ${style.border} bg-[var(--bg-panel)] shadow-xl px-3.5 py-2.5 flex items-start gap-2.5 text-xs`}
+          >
+            <span className={`absolute left-0 top-0 bottom-0 w-1 ${style.bar}`} />
+            {style.icon}
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-[var(--heading-color)] leading-snug">
+                {toast.title}
+              </div>
+              {toast.message && (
+                <div className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-relaxed break-words">
+                  {toast.message}
+                </div>
+              )}
+              {toast.actionLabel && toast.onAction && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const action = toast.onAction;
+                    dismissNotification(toast.id);
+                    action?.();
+                  }}
+                  className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded border border-[var(--accent)]/50 bg-[var(--selection)] text-[var(--accent)] hover:bg-[var(--bg-hover)] font-semibold text-[11px] transition-colors"
+                >
+                  {toast.actionLabel}
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => dismissNotification(toast.id)}
+              className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--heading-color)] hover:bg-[var(--bg-hover)] transition-colors shrink-0"
+              aria-label="Dismiss notification"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+async function registerBackgroundSyncTag(): Promise<void> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const syncMgr = (reg as ServiceWorkerRegistration & {
+      sync?: { register: (tag: string) => Promise<void> };
+    }).sync;
+    if (syncMgr?.register) {
+      await syncMgr.register('inkmd-drive-sync');
+    }
+  } catch {
+    // Graceful fallback to online/focus listeners when Background Sync API is unavailable
+  }
+}
 
 async function readSafeLocalFile(file: File): Promise<string> {
   if (file.size > MAX_LOCAL_FILE_BYTES) {
@@ -90,9 +207,15 @@ async function readSafeLocalFile(file: File): Promise<string> {
 const App: React.FC = () => {
   const [theme, setTheme] = useState<InkTheme>(() => getInitialTheme());
   const [followSystem, setFollowSystem] = useState<boolean>(() => getFollowSystem());
-  const [documents, setDocuments] = useState<InkDocument[]>([]);
+  const [documents, setDocuments] = useState<SyncableInkDocument[]>([]);
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [activeDocId, setActiveDocId] = useState<string>('');
+  const [titleDraft, setTitleDraft] = useState<string>('untitled');
+  const [renameConflict, setRenameConflict] = useState<{
+    attemptedTitle: string;
+    source: 'local' | 'drive';
+    existingLocalId?: string;
+  } | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>(() =>
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'editor' : 'split'
   );
@@ -148,6 +271,7 @@ const App: React.FC = () => {
   const editorRef = useRef<CodeMirrorEditorHandle>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const exportContainerRef = useRef<HTMLDivElement>(null);
   const suppressPreviewScrollRef = useRef(false);
   const previewScrollTimerRef = useRef<number | null>(null);
@@ -158,8 +282,9 @@ const App: React.FC = () => {
   const pendingSavesRef = useRef<number>(0);
   const syncInFlightRef = useRef<boolean>(false);
   const pendingResyncRef = useRef<boolean>(false);
-  const documentsRef = useRef<InkDocument[]>([]);
-  const tombstonesRef = useRef<InkDocument[]>([]);
+  const dirtyDocIdsRef = useRef<Set<string>>(new Set());
+  const documentsRef = useRef<SyncableInkDocument[]>([]);
+  const tombstonesRef = useRef<SyncableInkDocument[]>([]);
   const activeDocIdRef = useRef<string>('');
   const syncConnectedRef = useRef<boolean>(syncState.connected);
 
@@ -187,7 +312,7 @@ const App: React.FC = () => {
     return () => mq.removeEventListener('change', onChange);
   }, [followSystem]);
 
-  // Listen for Service Worker background update readiness
+  // Listen for Service Worker updates and Background Sync messages
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     const onControllerChange = () => {
@@ -198,9 +323,17 @@ const App: React.FC = () => {
         category: 'appUpdates',
       });
     };
+    const onSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string } | undefined;
+      if (data?.type === 'SYNC_PENDING' && syncConnectedRef.current && navigator.onLine) {
+        void handleDriveSyncRef.current({ silent: true, mode: 'two-way' });
+      }
+    };
     navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
     return () => {
       navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      navigator.serviceWorker.removeEventListener('message', onSwMessage);
     };
   }, []);
 
@@ -346,6 +479,10 @@ const App: React.FC = () => {
   const deferredMarkdown = useDeferredValue(markdown);
   const filename = activeDoc?.title ?? 'untitled';
 
+  useEffect(() => {
+    setTitleDraft(filename);
+  }, [activeDoc?.id, filename]);
+
   const showSaveFeedback = useCallback((msg: string) => {
     setSaveMessage(msg);
     if (saveBannerTimerRef.current !== null) {
@@ -357,11 +494,14 @@ const App: React.FC = () => {
     }, 2400);
   }, []);
 
-  const handleDriveSyncRef = useRef<(opts?: { silent?: boolean }) => Promise<void>>(
-    async () => {}
-  );
+  const handleDriveSyncRef = useRef<
+    (opts?: { silent?: boolean; mode?: SyncMode }) => Promise<void>
+  >(async () => {});
 
-  const scheduleAutoDriveSync = useCallback(() => {
+  const scheduleAutoDriveSync = useCallback((docId?: string) => {
+    if (docId) {
+      dirtyDocIdsRef.current.add(docId);
+    }
     if (!syncConnectedRef.current) return;
     setPendingDriveSync(true);
     setSyncState((s) =>
@@ -373,6 +513,7 @@ const App: React.FC = () => {
     autoSyncTimerRef.current = window.setTimeout(() => {
       autoSyncTimerRef.current = null;
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        void registerBackgroundSyncTag();
         setSyncState((s) => ({
           ...s,
           status: 'pending',
@@ -380,12 +521,12 @@ const App: React.FC = () => {
         }));
         return;
       }
-      void handleDriveSyncRef.current({ silent: true });
+      void handleDriveSyncRef.current({ silent: true, mode: 'push-only' });
     }, AUTO_SYNC_DEBOUNCE_MS);
   }, []);
 
   const persistDocument = useCallback(
-    async (docToSave: InkDocument, manual = false) => {
+    async (docToSave: SyncableInkDocument, manual = false) => {
       pendingSavesRef.current++;
       let wroteToDisk = false;
       try {
@@ -407,7 +548,7 @@ const App: React.FC = () => {
           showSaveFeedback(wroteToDisk ? 'Saved to disk' : 'Saved');
         }
         if (syncConnectedRef.current) {
-          scheduleAutoDriveSync();
+          scheduleAutoDriveSync(docToSave.id);
         }
       } catch (err) {
         pushNotification({
@@ -424,8 +565,9 @@ const App: React.FC = () => {
   );
 
   const handleDriveSync = useCallback(
-    async (opts?: { silent?: boolean }) => {
+    async (opts?: { silent?: boolean; mode?: SyncMode }) => {
       const silent = opts?.silent ?? false;
+      const mode: SyncMode = opts?.mode ?? (silent ? 'push-only' : 'two-way');
       const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
       if (!clientId) {
         if (!silent) {
@@ -451,6 +593,7 @@ const App: React.FC = () => {
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setPendingDriveSync(true);
+        void registerBackgroundSyncTag();
         setSyncState((s) => ({
           ...s,
           status: 'pending',
@@ -459,12 +602,35 @@ const App: React.FC = () => {
         return;
       }
 
+      const notifyAuthExpired = () => {
+        setPendingDriveSync(true);
+        setSyncState((s) => ({
+          ...s,
+          status: 'pending',
+          message: 'Session expired — click Reconnect to resume',
+        }));
+        const spec = selectDriveSyncNotification({
+          interactive: !silent,
+          authExpired: true,
+        });
+        if (spec) {
+          pushNotification({
+            ...spec,
+            category: 'driveSync',
+            onAction: () => {
+              void handleDriveSyncRef.current({ silent: false, mode: 'two-way' });
+            },
+          });
+        }
+      };
+
       syncInFlightRef.current = true;
+      let shouldFollowUpPush = false;
       try {
         setSyncState((s) => ({
           ...s,
           status: 'syncing',
-          message: 'Syncing with Google Drive…',
+          message: mode === 'push-only' ? 'Saving to Google Drive…' : 'Syncing with Google Drive…',
         }));
 
         let token = getStoredDriveToken();
@@ -480,12 +646,7 @@ const App: React.FC = () => {
               token = renewed.token;
               email = renewed.email ?? email;
             } catch {
-              setPendingDriveSync(true);
-              setSyncState((s) => ({
-                ...s,
-                status: 'pending',
-                message: 'Session expired — click Drive to refresh',
-              }));
+              notifyAuthExpired();
               return;
             }
           } else {
@@ -495,25 +656,23 @@ const App: React.FC = () => {
           }
         }
 
+        const capturedDirtyIds = new Set(dirtyDocIdsRef.current);
+        const targetDocIds =
+          mode === 'push-only' && capturedDirtyIds.size > 0 ? capturedDirtyIds : undefined;
         const snapshotDocs = [...documentsRef.current, ...tombstonesRef.current];
         let result;
         try {
-          result = await runTwoWaySync(token, snapshotDocs);
+          result = await runTwoWaySync(token, snapshotDocs, { mode, targetDocIds });
         } catch (err) {
           if (err instanceof Error && err.message === 'AUTH_EXPIRED') {
             if (silent) {
-              setPendingDriveSync(true);
-              setSyncState((s) => ({
-                ...s,
-                status: 'pending',
-                message: 'Session expired — click Drive to reconnect',
-              }));
+              notifyAuthExpired();
               return;
             }
             const refreshed = await requestDriveAuth(clientId, { loginHint: email });
             token = refreshed.token;
             email = refreshed.email ?? email;
-            result = await runTwoWaySync(token, snapshotDocs);
+            result = await runTwoWaySync(token, snapshotDocs, { mode, targetDocIds });
           } else {
             throw err;
           }
@@ -522,38 +681,102 @@ const App: React.FC = () => {
         // Purge synced tombstones from IDB
         for (const purgedId of result.purgedTombstoneIds) {
           await deleteDocument(purgedId).catch(() => {});
+          dirtyDocIdsRef.current.delete(purgedId);
         }
         const purgedSet = new Set(result.purgedTombstoneIds);
         tombstonesRef.current = tombstonesRef.current.filter((t) => !purgedSet.has(t.id));
 
-        // Merge sync output safely without clobbering mid-sync local edits
-        const mergedDocs = mergeSyncResults(
-          documentsRef.current,
+        // Merge sync output safely without clobbering mid-sync local edits or un-uploaded metadata
+        const pulledSet = new Set(result.pulledDocIds);
+        const currentBeforeMerge = documentsRef.current;
+        const { mergedDocs, safeToApplyActiveIds, hasMidSyncEdits } = mergeSyncResultsDetailed(
+          currentBeforeMerge,
           snapshotDocs,
           result.updatedDocs,
-          result.purgedTombstoneIds
+          { purgedTombstoneIds: result.purgedTombstoneIds, pulledDocIds: pulledSet }
         );
 
-        for (const doc of mergedDocs) {
+        // Extra active-editor safety guard: never overwrite the currently active dirty tab buffer
+        const activeId = activeDocIdRef.current;
+        const finalDocs = mergedDocs.map((doc) => {
+          if (
+            doc.id === activeId &&
+            pulledSet.has(doc.id) &&
+            !safeToApplyActiveIds.has(doc.id)
+          ) {
+            const liveActive = currentBeforeMerge.find((d) => d.id === activeId);
+            if (liveActive) {
+              return {
+                ...doc,
+                content: liveActive.content,
+                title: liveActive.title,
+                pendingDriveSync: true,
+              };
+            }
+          }
+          return doc;
+        });
+
+        documentsRef.current = finalDocs;
+        setDocuments(finalDocs);
+
+        for (const doc of finalDocs) {
+          if (doc.pendingDriveSync) {
+            dirtyDocIdsRef.current.add(doc.id);
+          } else if (capturedDirtyIds.has(doc.id) || mode === 'two-way') {
+            dirtyDocIdsRef.current.delete(doc.id);
+          }
           await saveDocument(doc).catch(() => {});
         }
 
-        documentsRef.current = mergedDocs;
-        setDocuments(mergedDocs);
-        setSyncState({
-          status: 'synced',
-          message: result.summary,
-          connected: true,
-          email: email ?? getStoredDriveAccount().email,
-          lastSyncedAt: result.lastSyncedAt,
-        });
-
-        if (!silent || result.conflicts > 0 || result.pulled > 0) {
-          pushNotification({
-            level: result.conflicts > 0 ? 'warning' : 'success',
-            title: result.conflicts > 0 ? 'Sync Completed (Conflicts Preserved)' : 'Google Drive Synced',
+        const stillPending =
+          hasMidSyncEdits ||
+          dirtyDocIdsRef.current.size > 0 ||
+          pendingResyncRef.current;
+        if (stillPending) {
+          shouldFollowUpPush = true;
+          setPendingDriveSync(true);
+          setSyncState({
+            status: 'pending',
+            message: 'Pending Drive sync…',
+            connected: true,
+            email: email ?? getStoredDriveAccount().email,
+            lastSyncedAt: result.lastSyncedAt,
+          });
+        } else {
+          setPendingDriveSync(false);
+          setSyncState({
+            status: 'synced',
             message: result.summary,
+            connected: true,
+            email: email ?? getStoredDriveAccount().email,
+            lastSyncedAt: result.lastSyncedAt,
+          });
+        }
+
+        // Quiet / smart notification tiers: zero toast for routine background push
+        const toastSpec = selectDriveSyncNotification({
+          interactive: !silent,
+          conflicts: result.conflicts,
+          pulled: result.pulledCount,
+          summary: result.summary,
+        });
+        if (toastSpec) {
+          const firstConflictId = result.conflictCopyIds[0];
+          pushNotification({
+            ...toastSpec,
             category: 'driveSync',
+            onAction:
+              toastSpec.actionLabel === 'Open Copy' && firstConflictId
+                ? () => {
+                    setActiveDocId(firstConflictId);
+                    activeDocIdRef.current = firstConflictId;
+                    setActiveDocumentId(firstConflictId);
+                    setOpenTabIds((prev) =>
+                      prev.includes(firstConflictId) ? prev : [...prev, firstConflictId]
+                    );
+                  }
+                : undefined,
           });
         }
       } catch (err) {
@@ -566,15 +789,19 @@ const App: React.FC = () => {
           email: account.email,
           lastSyncedAt: account.lastSyncedAt,
         });
-        pushNotification({
-          level: 'error',
-          title: 'Drive Sync Failed',
-          message: msg,
-          category: 'driveSync',
+        const errorSpec = selectDriveSyncNotification({
+          interactive: !silent,
+          errorMessage: msg,
         });
+        if (errorSpec) {
+          pushNotification({
+            ...errorSpec,
+            category: 'driveSync',
+          });
+        }
       } finally {
         syncInFlightRef.current = false;
-        if (pendingResyncRef.current) {
+        if (pendingResyncRef.current || shouldFollowUpPush) {
           pendingResyncRef.current = false;
           scheduleAutoDriveSync();
         }
@@ -585,11 +812,11 @@ const App: React.FC = () => {
 
   handleDriveSyncRef.current = handleDriveSync;
 
-  // Flush pending offline Drive sync on reconnect / window focus
+  // Flush pending offline Drive sync on reconnect / window focus (two-way)
   useEffect(() => {
     const flushIfPending = () => {
       if (syncConnectedRef.current && getPendingDriveSync() && navigator.onLine) {
-        void handleDriveSyncRef.current({ silent: true });
+        void handleDriveSyncRef.current({ silent: true, mode: 'two-way' });
       }
     };
     window.addEventListener('online', flushIfPending);
@@ -619,11 +846,15 @@ const App: React.FC = () => {
       const current = documentsRef.current.find((d) => d.id === targetId);
       if (!current) return;
 
-      const updated: InkDocument = {
+      const updated: SyncableInkDocument = {
         ...current,
         ...patch,
         updatedAt: new Date().toISOString(),
+        pendingDriveSync: syncConnectedRef.current ? true : current.pendingDriveSync,
       };
+      if (syncConnectedRef.current) {
+        dirtyDocIdsRef.current.add(targetId);
+      }
 
       const nextList = documentsRef.current.map((doc) =>
         doc.id === targetId ? updated : doc
@@ -688,7 +919,7 @@ const App: React.FC = () => {
     documentsRef.current = next;
     setDocuments(next);
     handleSelectDoc(newDoc.id);
-    scheduleAutoDriveSync();
+    scheduleAutoDriveSync(newDoc.id);
   }, [handleSelectDoc, scheduleAutoDriveSync]);
 
   const handleRestoreWelcomeNote = useCallback(async () => {
@@ -705,16 +936,108 @@ const App: React.FC = () => {
       const cleanTitle = nextTitle.trim().replace(/\.md$/i, '') || 'untitled';
       const existing = documentsRef.current.find((d) => d.id === id);
       if (!existing) return;
-      const updated: InkDocument = {
+
+      const targetNorm = sanitizeDriveFilename(cleanTitle).toLowerCase();
+      const currentNorm = sanitizeDriveFilename(existing.title).toLowerCase();
+      if (cleanTitle === existing.title) {
+        if (activeDocIdRef.current === id) setTitleDraft(existing.title);
+        return;
+      }
+
+      // 1. Check local vault first for duplicate filename
+      const localMatch =
+        targetNorm !== currentNorm
+          ? documentsRef.current.find(
+              (d) =>
+                d.id !== id &&
+                !d.deletedAt &&
+                sanitizeDriveFilename(d.title).toLowerCase() === targetNorm
+            )
+          : undefined;
+      if (localMatch) {
+        setTitleDraft(existing.title);
+        setRenameConflict({
+          attemptedTitle: cleanTitle,
+          source: 'local',
+          existingLocalId: localMatch.id,
+        });
+        return;
+      }
+
+      // 2. When signed in & online, check Google Drive InkMD/ folder for duplicate filename
+      const token = getStoredDriveToken();
+      if (
+        targetNorm !== currentNorm &&
+        syncConnectedRef.current &&
+        token &&
+        typeof navigator !== 'undefined' &&
+        navigator.onLine
+      ) {
+        try {
+          const remoteConflict = await checkRemoteNameExists(
+            token,
+            cleanTitle,
+            existing.driveFileId
+          );
+          if (remoteConflict) {
+            setTitleDraft(existing.title);
+            setRenameConflict({
+              attemptedTitle: cleanTitle,
+              source: 'drive',
+            });
+            return;
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message === 'AUTH_EXPIRED') {
+            setPendingDriveSync(true);
+            setSyncState((s) => ({
+              ...s,
+              status: 'pending',
+              message: 'Session expired — click Reconnect to resume',
+            }));
+          }
+        }
+      }
+
+      // 3. Name is unique — apply rename locally and update linked Drive file metadata
+      const updated: SyncableInkDocument = {
         ...existing,
         title: cleanTitle,
         updatedAt: new Date().toISOString(),
+        pendingDriveSync: Boolean(existing.driveFileId || syncConnectedRef.current),
       };
       await saveDocument(updated).catch(() => {});
       const next = documentsRef.current.map((d) => (d.id === id ? updated : d));
       documentsRef.current = next;
       setDocuments(next);
-      scheduleAutoDriveSync();
+      if (activeDocIdRef.current === id) {
+        setTitleDraft(cleanTitle);
+      }
+
+      if (
+        existing.driveFileId &&
+        token &&
+        typeof navigator !== 'undefined' &&
+        navigator.onLine
+      ) {
+        try {
+          const renamed = await renameRemoteFile(token, existing.driveFileId, cleanTitle);
+          if (renamed) {
+            const cleared: SyncableInkDocument = { ...updated, pendingDriveSync: false };
+            await saveDocument(cleared).catch(() => {});
+            const afterRemote = documentsRef.current.map((d) => (d.id === id ? cleared : d));
+            documentsRef.current = afterRemote;
+            setDocuments(afterRemote);
+            return;
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message === 'AUTH_EXPIRED') {
+            setPendingDriveSync(true);
+          }
+        }
+      }
+
+      scheduleAutoDriveSync(id);
     },
     [scheduleAutoDriveSync]
   );
@@ -738,7 +1061,7 @@ const App: React.FC = () => {
         };
         tombstonesRef.current = [...tombstonesRef.current, tombstone];
         await saveDocument(tombstone).catch(() => {});
-        scheduleAutoDriveSync();
+        scheduleAutoDriveSync(id);
       } else {
         await deleteDocument(id).catch(() => {});
       }
@@ -957,7 +1280,7 @@ const App: React.FC = () => {
       { id: 'export-html', category: 'Export', label: 'Export Styled HTML (.html)', run: () => exportHtmlFile(filename, previewRef.current) },
       { id: 'copy-html', category: 'Export', label: 'Copy Rendered HTML', run: () => { void copyHtmlToClipboard(previewRef.current); } },
       { id: 'export-pdf', category: 'Export', label: 'Print / Save as PDF', run: () => window.print() },
-      { id: 'sync-drive', category: 'Cloud', label: 'Sync with Google Drive', run: () => { void handleDriveSync({ silent: false }); } },
+      { id: 'sync-drive', category: 'Cloud', label: 'Sync with Google Drive', run: () => { void handleDriveSync({ silent: false, mode: 'two-way' }); } },
       { id: 'insert-table', category: 'Insert', label: 'Insert Markdown Table', run: () => editorRef.current?.insertSyntax(TABLE_TEMPLATE) },
       { id: 'insert-callout', category: 'Insert', label: 'Insert Note Callout', run: () => editorRef.current?.insertSyntax('\n> [!NOTE]\n> ', '', 'Important context.') },
       { id: 'insert-mermaid', category: 'Insert', label: 'Insert Mermaid Flowchart', run: () => editorRef.current?.insertSyntax('\n```mermaid\nflowchart LR\n  A[Start] --> B[Finish]\n```\n') },
@@ -1039,9 +1362,27 @@ const App: React.FC = () => {
           <div className="flex items-center gap-1.5 bg-[var(--bg-body)] border border-[var(--border-color)] rounded px-2 sm:px-3 py-1.5 focus-within:border-[var(--accent)] transition-colors mx-0.5 sm:mx-2 min-w-0 flex-1 sm:flex-none max-w-[140px] sm:max-w-xs">
             <FileText size={13} className="text-[var(--text-muted)] shrink-0 hidden sm:block" />
             <input
+              ref={titleInputRef}
               type="text"
-              value={filename}
-              onChange={(e) => updateActiveDoc({ title: e.target.value })}
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onBlur={() => {
+                if (activeDoc && titleDraft.trim() !== activeDoc.title) {
+                  void handleRenameDoc(activeDoc.id, titleDraft);
+                } else if (activeDoc) {
+                  setTitleDraft(activeDoc.title);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  if (activeDoc) setTitleDraft(activeDoc.title);
+                  e.currentTarget.blur();
+                }
+              }}
               className="bg-transparent border-none outline-none text-xs text-[var(--text-primary)] min-w-0 w-full sm:w-32 font-mono"
               placeholder="filename"
               spellCheck={false}
@@ -1316,19 +1657,68 @@ const App: React.FC = () => {
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1 opacity-75 hover:opacity-100 transition-opacity shrink-0">
-            <a href="https://github.com/Crystal-Studio-Labs" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--heading-color)] transition-colors">
-              Crystal Studio Labs
-            </a>
-            <ChevronRight size={10} />
-            <a href="https://sahooshuvranshu.is-a.dev" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
-              Shuvranshu
-            </a>
+          <div className="flex items-center gap-2 sm:gap-3 opacity-75 hover:opacity-100 transition-opacity shrink-0">
+            <div className="hidden md:flex items-center gap-2 text-[10px]">
+              <a href="/privacy" className="hover:text-[var(--accent)] hover:underline transition-colors">
+                Privacy Policy
+              </a>
+              <span aria-hidden="true">·</span>
+              <a href="/terms" className="hover:text-[var(--accent)] hover:underline transition-colors">
+                Terms
+              </a>
+              <span aria-hidden="true">·</span>
+              <a href="/dmca" className="hover:text-[var(--accent)] hover:underline transition-colors">
+                DMCA
+              </a>
+            </div>
+            <div className="flex items-center gap-1">
+              <a href="https://github.com/Crystal-Studio-Labs" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--heading-color)] transition-colors">
+                Crystal Studio Labs
+              </a>
+              <ChevronRight size={10} />
+              <a href="https://sahooshuvranshu.is-a.dev" target="_blank" rel="noopener noreferrer" className="text-[var(--accent)] hover:underline">
+                Shuvranshu
+              </a>
+            </div>
           </div>
         </footer>
       )}
 
-      <ToastContainer />
+      <ActionToastHost />
+
+      <AlertDialog
+        isOpen={renameConflict !== null}
+        title="Name Already Exists"
+        message={
+          renameConflict
+            ? `"${renameConflict.attemptedTitle}.md" already exists in ${
+                renameConflict.source === 'drive'
+                  ? 'Google Drive'
+                  : 'your local vault'
+              }. Please choose a different name.`
+            : ''
+        }
+        primaryLabel="Change Name"
+        cancelLabel="Cancel"
+        secondaryLabel={renameConflict?.existingLocalId ? 'Open Existing' : undefined}
+        onSecondary={
+          renameConflict?.existingLocalId
+            ? () => {
+                const targetId = renameConflict.existingLocalId!;
+                setRenameConflict(null);
+                handleSelectDoc(targetId);
+              }
+            : undefined
+        }
+        onPrimary={() => {
+          setRenameConflict(null);
+          window.setTimeout(() => {
+            titleInputRef.current?.focus();
+            titleInputRef.current?.select();
+          }, 0);
+        }}
+        onCancel={() => setRenameConflict(null)}
+      />
 
       <ConfirmDialog
         isOpen={confirmClearOpen}
@@ -1402,7 +1792,7 @@ const App: React.FC = () => {
         message={syncState.message}
         hasClientId={Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID)}
         onClose={() => setDriveModalOpen(false)}
-        onSync={() => { void handleDriveSync({ silent: false }); }}
+        onSync={() => { void handleDriveSync({ silent: false, mode: 'two-way' }); }}
         onDisconnect={handleDisconnectDrive}
       />
     </div>
