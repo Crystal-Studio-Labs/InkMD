@@ -160,7 +160,7 @@ export const DriveConnectModal: React.FC<DriveConnectModalProps> = ({
                   {autoSyncEnabled
                     ? syncStatus === 'pending'
                       ? 'Pending reconnect…'
-                      : 'Active (debounced 1.8s)'
+                      : 'Active (debounced 2.5s)'
                     : 'Manual only'}
                 </span>
               </div>
@@ -225,6 +225,29 @@ export const DriveConnectModal: React.FC<DriveConnectModalProps> = ({
               <RefreshCw size={13} className={syncStatus === 'syncing' ? 'animate-spin' : ''} />
               <span>{connected ? 'Sync Now' : 'Sign in with Google Drive'}</span>
             </button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2 border-t border-[var(--border-color)] text-[11px] font-mono text-[var(--text-muted)]">
+            <a
+              href="/privacy"
+              className="hover:text-[var(--accent)] hover:underline transition-colors"
+            >
+              Privacy Policy
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="/terms"
+              className="hover:text-[var(--accent)] hover:underline transition-colors"
+            >
+              Terms
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="/dmca"
+              className="hover:text-[var(--accent)] hover:underline transition-colors"
+            >
+              DMCA
+            </a>
           </div>
         </div>
       </div>

@@ -246,6 +246,30 @@ export const AboutModal: React.FC<AboutModalProps> = ({
               ))}
             </div>
           </section>
+
+          {/* Legal Links (plain text only — no external scripts/badges) */}
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2 border-t border-[var(--border-color)] text-[11px] font-mono text-[var(--text-muted)]">
+            <a
+              href="/privacy"
+              className="hover:text-[var(--accent)] hover:underline transition-colors"
+            >
+              Privacy Policy
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="/terms"
+              className="hover:text-[var(--accent)] hover:underline transition-colors"
+            >
+              Terms
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="/dmca"
+              className="hover:text-[var(--accent)] hover:underline transition-colors"
+            >
+              DMCA
+            </a>
+          </div>
         </div>
       </div>
     </div>
