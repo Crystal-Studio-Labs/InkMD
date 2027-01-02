@@ -1,8 +1,11 @@
 ; InkMD Windows Setup Wizard (Inno Setup 6)
 ; Copyright (c) 2026 Crystal Studio Labs
+;
+; Note: Binaries and Setup.exe are currently unsigned; Authenticode signing
+; (Azure Trusted Signing / signtool) can be added in release CI later.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.0.4"
 #endif
 
 #ifndef MySourceDir
@@ -23,22 +26,30 @@
 #define MyAppExeName "inkmd.exe"
 #define MyAppAssocExt ".md"
 #define MyAppAssocKey "InkMD.MarkdownFile"
+#define MyAppId "{{B7F4E2A1-8C3D-4E5F-9A1B-2C3D4E5F6A7B}"
 
 [Setup]
-AppId={{B7F4E2A1-8C3D-4E5F-9A1B-2C3D4E5F6A7B}
+AppId={#MyAppId}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} v{#MyAppVersion}
+VersionInfoVersion={#MyAppVersion}.0
+VersionInfoCompany={#MyAppPublisher}
+VersionInfoProductName={#MyAppName}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL=https://github.com/Crystal-Studio-Labs/InkMD/releases
 AppUpdatesURL=https://github.com/Crystal-Studio-Labs/InkMD/releases
 DefaultDirName={autopf}\{#MyAppName}
+UsePreviousAppDir=yes
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 DisableProgramGroupPage=auto
+; Interactive installs default to per-user (lowest) with dialog override.
+; Silent auto-updates pass /CURRENTUSER or /ALLUSERS matching the existing
+; HKCU/HKLM Uninstall key so scope is preserved without duplicate installs.
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#MyOutputDir}
@@ -50,7 +61,7 @@ SolidCompression=yes
 WizardStyle=modern
 ChangesAssociations=yes
 CloseApplications=yes
-RestartApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -59,8 +70,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "associate_md"; Description: "Associate .md and .markdown files with InkMD"; GroupDescription: "File associations:"
 
+; Safe in-place upgrade: clean only stale temp artifacts instead of pre-wiping {app}\*.
 [InstallDelete]
-Type: filesandordirs; Name: "{app}\*"
+Type: files; Name: "{app}\*.part"
+Type: files; Name: "{app}\*.old"
 
 [Files]
 Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -86,3 +99,10 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#MyAppExeName}\SupportedTypes
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait postinstall runasoriginaluser; Check: ShouldSilentRelaunch
+
+[Code]
+function ShouldSilentRelaunch: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;

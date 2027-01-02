@@ -1,3 +1,4 @@
+import '../../core/filename_utils.dart';
 import '../vault/ink_document.dart';
 
 class DriveFileMeta {
@@ -5,12 +6,14 @@ class DriveFileMeta {
   final String name;
   final DateTime modifiedTime;
   final String? md5Checksum;
+  final bool trashed;
 
   const DriveFileMeta({
     required this.id,
     required this.name,
     required this.modifiedTime,
     this.md5Checksum,
+    this.trashed = false,
   });
 }
 
@@ -20,6 +23,8 @@ enum SyncOperationType {
   downloadNew,
   downloadUpdate,
   conflictKeepBoth,
+  deleteRemote,
+  purgeTombstone,
   noop,
 }
 
@@ -41,27 +46,73 @@ List<SyncOperation> reconcileDocuments(
 ) {
   final ops = <SyncOperation>[];
   final matchedRemoteIds = <String>{};
+  final deletedRemoteIds = <String>{};
 
-  String normalizeName(String title) =>
-      (title.endsWith('.md') ? title : '$title.md').toLowerCase();
+  final activeRemoteFiles = remoteFiles.where((r) => !r.trashed).toList();
+
+  String normalizeBase(String name) => sanitizeFilename(
+        name,
+        fallback: 'untitled',
+        stripAnyMarkdownExtension: true,
+      ).toLowerCase();
 
   for (final local in localDocs) {
-    final targetName = normalizeName(local.title);
+    if (local.isDeleted) {
+      final driveId = local.driveFileId;
+      if (driveId != null && driveId.isNotEmpty) {
+        deletedRemoteIds.add(driveId);
+        DriveFileMeta? remote;
+        for (final r in remoteFiles) {
+          if (r.id == driveId) {
+            remote = r;
+            break;
+          }
+        }
+        if (remote != null && !remote.trashed) {
+          matchedRemoteIds.add(remote.id);
+          ops.add(SyncOperation(
+            type: SyncOperationType.deleteRemote,
+            localDoc: local,
+            remoteFile: remote,
+          ));
+          continue;
+        }
+      }
+      ops.add(SyncOperation(
+        type: SyncOperationType.purgeTombstone,
+        localDoc: local,
+      ));
+      continue;
+    }
+
+    final targetBase = normalizeBase(local.title);
     DriveFileMeta? remote;
 
-    for (final r in remoteFiles) {
-      if (local.driveFileId != null && r.id == local.driveFileId) {
-        remote = r;
-        break;
+    // 1. Match by persistent Drive file ID first
+    if (local.driveFileId != null && local.driveFileId!.isNotEmpty) {
+      for (final r in activeRemoteFiles) {
+        if (r.id == local.driveFileId) {
+          remote = r;
+          break;
+        }
       }
     }
-    remote ??= remoteFiles.cast<DriveFileMeta?>().firstWhere(
-          (r) => r!.name.toLowerCase() == targetName,
-          orElse: () => null,
-        );
+
+    // 2. Fallback to case-insensitive basename match for unlinked files
+    if (remote == null) {
+      for (final r in activeRemoteFiles) {
+        if (matchedRemoteIds.contains(r.id)) continue;
+        if (hasSupportedMarkdownExtension(r.name) &&
+            normalizeBase(r.name) == targetBase) {
+          remote = r;
+          break;
+        }
+      }
+    }
 
     if (remote == null) {
-      ops.add(SyncOperation(type: SyncOperationType.uploadNew, localDoc: local));
+      ops.add(
+          SyncOperation(type: SyncOperationType.uploadNew, localDoc: local));
       continue;
     }
 
@@ -69,24 +120,30 @@ List<SyncOperation> reconcileDocuments(
 
     final lastSynced = local.lastSyncedAt;
     final currentHash = InkDocument.computeContentHash(local.content);
-    final localChanged = local.syncedHash != null
-        ? local.syncedHash != currentHash
-        : (lastSynced == null || local.updatedAt.isAfter(lastSynced));
+
+    final bool localChanged;
+    if (local.syncedHash != null &&
+        !InkDocument.isLegacyContentHash(local.syncedHash)) {
+      localChanged = local.syncedHash != currentHash;
+    } else if (lastSynced != null) {
+      localChanged =
+          local.updatedAt.isAfter(lastSynced.add(const Duration(seconds: 1)));
+    } else {
+      localChanged = true;
+    }
+
     final remoteChanged = lastSynced == null ||
         remote.modifiedTime.isAfter(lastSynced.add(const Duration(seconds: 1)));
 
+    // Unlinked same-name first sync: never silently overwrite remote without conflict copy
     if (lastSynced == null) {
       final diffMs =
-          (local.updatedAt.difference(remote.modifiedTime).inMilliseconds).abs();
+          (local.updatedAt.difference(remote.modifiedTime).inMilliseconds)
+              .abs();
       if (diffMs <= 2000) {
         ops.add(SyncOperation(
           type: SyncOperationType.noop,
           localDoc: local.copyWith(driveFileId: remote.id),
-        ));
-      } else if (local.updatedAt.isAfter(remote.modifiedTime)) {
-        ops.add(SyncOperation(
-          type: SyncOperationType.uploadUpdate,
-          localDoc: local,
           remoteFile: remote,
         ));
       } else {
@@ -118,13 +175,18 @@ List<SyncOperation> reconcileDocuments(
         remoteFile: remote,
       ));
     } else {
-      ops.add(SyncOperation(type: SyncOperationType.noop, localDoc: local));
+      ops.add(SyncOperation(
+        type: SyncOperationType.noop,
+        localDoc: local,
+        remoteFile: remote,
+      ));
     }
   }
 
-  for (final remote in remoteFiles) {
-    if (!matchedRemoteIds.contains(remote.id) &&
-        remote.name.toLowerCase().endsWith('.md')) {
+  for (final remote in activeRemoteFiles) {
+    if (matchedRemoteIds.contains(remote.id)) continue;
+    if (deletedRemoteIds.contains(remote.id)) continue;
+    if (hasSupportedMarkdownExtension(remote.name)) {
       ops.add(SyncOperation(
         type: SyncOperationType.downloadNew,
         remoteFile: remote,

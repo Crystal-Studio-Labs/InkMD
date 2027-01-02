@@ -4,18 +4,17 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_info.dart';
 import '../../core/inkmd_logo.dart';
 import '../../core/theme.dart';
-import '../updater/github_updater_service.dart';
+import '../updater/update_coordinator.dart';
 
-class AboutScreen extends StatefulWidget {
+class AboutScreen extends StatelessWidget {
   final InkThemeSpec themeSpec;
   final int docCount;
   final String? workspacePath;
   final bool driveConnected;
   final String? driveEmail;
+  final String? updateStatusLabel;
+  final ValueListenable<UpdateCoordinatorState>? updateStateListenable;
   final VoidCallback onReplayTutorial;
-  final UpdateCheckResult? initialUpdateResult;
-  final Future<UpdateCheckResult> Function()? onCheckUpdates;
-  final Future<void> Function(UpdateCheckResult result)? onOpenUpdateDialog;
   final VoidCallback? onOpenSettings;
 
   const AboutScreen({
@@ -25,45 +24,16 @@ class AboutScreen extends StatefulWidget {
     this.workspacePath,
     this.driveConnected = false,
     this.driveEmail,
+    this.updateStatusLabel,
+    this.updateStateListenable,
     required this.onReplayTutorial,
-    this.initialUpdateResult,
-    this.onCheckUpdates,
-    this.onOpenUpdateDialog,
     this.onOpenSettings,
   });
-
-  @override
-  State<AboutScreen> createState() => _AboutScreenState();
-}
-
-class _AboutScreenState extends State<AboutScreen> {
-  UpdateCheckResult? _updateResult;
-  bool _checkingUpdates = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _updateResult = widget.initialUpdateResult;
-  }
 
   Future<void> _openUrl(String url) async {
     final uri = Uri.tryParse(url);
     if (uri != null) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
-  }
-
-  Future<void> _handleCheckUpdates() async {
-    if (widget.onCheckUpdates == null || _checkingUpdates) return;
-    setState(() => _checkingUpdates = true);
-    final res = await widget.onCheckUpdates!();
-    if (!mounted) return;
-    setState(() {
-      _checkingUpdates = false;
-      _updateResult = res;
-    });
-    if (res.hasUpdate && widget.onOpenUpdateDialog != null) {
-      await widget.onOpenUpdateDialog!(res);
     }
   }
 
@@ -87,28 +57,56 @@ class _AboutScreenState extends State<AboutScreen> {
     }
   }
 
-  String _updateStatusLabel() {
-    final res = _updateResult;
-    if (res == null) {
-      return 'Installed v${InkAppInfo.version} · Verify against GitHub Releases';
+  Widget _buildPassiveUpdateRow(InkThemeSpec t) {
+    Widget buildRow(String label, {bool ready = false}) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: ready ? t.accent.withAlpha(20) : t.background,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+            color: ready ? t.accent.withAlpha(110) : t.border,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              ready ? Icons.system_update_alt_rounded : Icons.verified_outlined,
+              size: 16,
+              color: ready ? t.accent : const Color(0xFF10B981),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: ready ? t.accent : t.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
     }
-    switch (res.outcome) {
-      case UpdateCheckOutcome.updateAvailable:
-        return 'Update available: v${res.release!.normalizedVersion}';
-      case UpdateCheckOutcome.upToDate:
-        return 'You are running the latest version (v${InkAppInfo.version})';
-      case UpdateCheckOutcome.skippedByUser:
-        return 'Skipped v${res.release?.normalizedVersion ?? ''} · Tap Check Updates to review';
-      case UpdateCheckOutcome.skippedByCooldown:
-        return 'Recently checked · Running v${InkAppInfo.version}';
-      case UpdateCheckOutcome.error:
-        return res.errorMessage ?? 'Unable to reach GitHub Releases';
+
+    final listenable = updateStateListenable;
+    if (listenable != null) {
+      return ValueListenableBuilder<UpdateCoordinatorState>(
+        valueListenable: listenable,
+        builder: (_, state, __) => buildRow(
+          state.passiveStatusLabel,
+          ready: state.isRestartReady,
+        ),
+      );
     }
+    return buildRow(updateStatusLabel ?? 'Auto-updates enabled');
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = widget.themeSpec;
+    final t = themeSpec;
     final platform = _platformBadge();
 
     final capabilities = [
@@ -116,38 +114,38 @@ class _AboutScreenState extends State<AboutScreen> {
         icon: Icons.edit_note_rounded,
         title: 'Local-First Vault',
         body:
-            'Multi-tab .md notes stored directly on your device (${widget.docCount} active in vault) with zero cloud lock-in.',
+            'ID-keyed .md notes stored atomically on your device ($docCount active in vault) with corruption recovery and zero cloud lock-in.',
       ),
       (
         icon: Icons.functions_rounded,
-        title: 'KaTeX & GFM Engine',
+        title: 'KaTeX, GFM & Mermaid',
         body:
-            'Full CommonMark, GFM tables, checklists, footnotes, inline/display LaTeX math, and syntax-highlighted code blocks.',
+            'CommonMark, GFM tables, interactive checklists, callouts, frontmatter, footnotes, LaTeX math, WikiLinks, and pure-Dart Mermaid diagrams.',
       ),
       (
         icon: Icons.palette_outlined,
-        title: '6 Studio Palettes',
+        title: '9 Studio Palettes',
         body:
-            'Paper Light daylight workspace paired with Midnight Dark, Nordic Slate, Obsidian AMOLED, Forest Pine, and Tokyo Dusk.',
+            '4 calibrated Light themes (Paper Light, Warm Cream, Solarized Light, Nord Light) and 5 Dark palettes with Follow System.',
       ),
       (
         icon: Icons.cloud_sync_outlined,
-        title: 'Two-Way Drive Sync',
-        body: widget.driveConnected
-            ? 'Connected${widget.driveEmail != null ? ' as ${widget.driveEmail}' : ''} with deterministic conflict preservation.'
-            : 'Optional background sync to your personal InkMD/ Google Drive folder with conflict-safe reconciliation.',
+        title: 'Persistent Drive Sync',
+        body: driveConnected
+            ? 'Connected${driveEmail != null ? ' as $driveEmail' : ''} with coalesced background auto-sync and conflict preservation.'
+            : 'Optional background sync to your personal InkMD/ Google Drive folder with silent session restore and tombstones.',
       ),
       (
         icon: Icons.terminal_rounded,
-        title: 'CLI & File Associations',
+        title: 'CLI & Intent Opening',
         body:
-            'Open .md, .markdown, .mdx, and .txt files directly from your desktop shell or file explorer.',
+            'Open .md, .markdown, .mkd, .mdx, and .txt files directly from desktop CLI args or Android content:// intents.',
       ),
       (
         icon: Icons.system_update_alt_rounded,
-        title: 'Verified Releases',
+        title: 'Silent Signed Updates',
         body:
-            'In-app GitHub Releases updater with 256 KB buffered downloads and strict SHA-256 checksum enforcement.',
+            'Zero-button background updates verified with Ed25519 signatures and SHA-256 checksums, ready on next launch.',
       ),
     ];
 
@@ -166,15 +164,15 @@ class _AboutScreenState extends State<AboutScreen> {
       ),
       (
         icon: Icons.shield_outlined,
-        title: 'SHA-256 Supply-Chain Guard',
+        title: 'Ed25519 & SHA-256 Guard',
         body:
-            'Installers and APKs download strictly from verified HTTPS GitHub hosts and must match SHA256SUMS.txt before execution.',
+            'Update manifests are verified via Ed25519 signatures and installers must pass exact size and SHA-256 checks before staging.',
       ),
       (
         icon: Icons.health_and_safety_outlined,
         title: 'Input & File Sanitization',
         body:
-            'External file launches enforce 5 MB limits, UTF-8/NUL checks, sanitized Drive filenames, and safe link/Markdown rendering.',
+            'External file launches enforce 5 MB limits, strict UTF-8/NUL checks, sanitized filenames, and safe Markdown rendering.',
       ),
     ];
 
@@ -236,7 +234,10 @@ class _AboutScreenState extends State<AboutScreen> {
                             ),
                           ),
                           ConstrainedBox(
-                            constraints: const BoxConstraints(minWidth: 220, maxWidth: 640),
+                            constraints: const BoxConstraints(
+                              minWidth: 200,
+                              maxWidth: 640,
+                            ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -300,12 +301,18 @@ class _AboutScreenState extends State<AboutScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 16),
+                      _buildPassiveUpdateRow(t),
+                      const SizedBox(height: 16),
                       Divider(height: 1, color: t.border),
                       const SizedBox(height: 16),
                       Row(
                         children: [
-                          Icon(Icons.flash_on_outlined, size: 15, color: t.accent),
+                          Icon(
+                            Icons.flash_on_outlined,
+                            size: 15,
+                            color: t.accent,
+                          ),
                           const SizedBox(width: 6),
                           Text(
                             'QUICK ACTIONS',
@@ -323,102 +330,79 @@ class _AboutScreenState extends State<AboutScreen> {
                         spacing: 10,
                         runSpacing: 10,
                         children: [
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: t.accent,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                            ),
-                            onPressed: widget.onCheckUpdates == null || _checkingUpdates
-                                ? null
-                                : _handleCheckUpdates,
-                            icon: _checkingUpdates
-                                ? const SizedBox(
-                                    width: 15,
-                                    height: 15,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Icon(Icons.system_update_outlined, size: 17),
-                            label: Text(
-                              _checkingUpdates ? 'Checking...' : 'Check Updates',
-                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                            ),
-                          ),
-                          if (_updateResult?.hasUpdate == true && widget.onOpenUpdateDialog != null)
-                            OutlinedButton.icon(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: t.accent,
-                                side: BorderSide(color: t.accent),
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                              ),
-                              onPressed: () => widget.onOpenUpdateDialog!(_updateResult!),
-                              icon: const Icon(Icons.download_outlined, size: 17),
-                              label: Text(
-                                'Install v${_updateResult!.release!.normalizedVersion}',
-                                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                              ),
-                            ),
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               foregroundColor: t.heading,
                               side: BorderSide(color: t.border),
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 11,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(9),
+                              ),
                             ),
                             onPressed: () {
                               if (Navigator.of(context).canPop()) {
                                 Navigator.of(context).pop();
                               }
-                              widget.onReplayTutorial();
+                              onReplayTutorial();
                             },
-                            icon: Icon(Icons.school_outlined, size: 17, color: t.accent),
+                            icon: Icon(
+                              Icons.school_outlined,
+                              size: 17,
+                              color: t.accent,
+                            ),
                             label: const Text(
                               'Replay Welcome Intro',
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                          if (widget.onOpenSettings != null)
+                          if (onOpenSettings != null)
                             OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: t.textPrimary,
                                 side: BorderSide(color: t.border),
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 11,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
                               ),
                               onPressed: () {
                                 if (Navigator.of(context).canPop()) {
                                   Navigator.of(context).pop();
                                 }
-                                widget.onOpenSettings!();
+                                onOpenSettings!();
                               },
-                              icon: Icon(Icons.tune_outlined, size: 17, color: t.textSecondary),
+                              icon: Icon(
+                                Icons.tune_outlined,
+                                size: 17,
+                                color: t.textSecondary,
+                              ),
                               label: const Text(
                                 'Open Settings',
-                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      Text(
-                        _updateStatusLabel(),
-                        style: TextStyle(
-                          color: _updateResult?.hasUpdate == true ? t.accent : t.textMuted,
-                          fontSize: 11.5,
-                          fontFamily: 'monospace',
-                        ),
-                      ),
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 24),
-                _AboutSectionHeader(label: 'CORE CAPABILITIES', color: t.textMuted),
+                _AboutSectionHeader(
+                  label: 'CORE CAPABILITIES',
+                  color: t.textMuted,
+                ),
                 const SizedBox(height: 10),
                 LayoutBuilder(
                   builder: (context, constraints) {
@@ -431,7 +415,7 @@ class _AboutScreenState extends State<AboutScreen> {
                         crossAxisCount: cols,
                         crossAxisSpacing: 12,
                         mainAxisSpacing: 12,
-                        mainAxisExtent: 126,
+                        mainAxisExtent: 132,
                       ),
                       itemBuilder: (_, idx) {
                         final cap = capabilities[idx];
@@ -483,9 +467,11 @@ class _AboutScreenState extends State<AboutScreen> {
                     );
                   },
                 ),
-
                 const SizedBox(height: 24),
-                _AboutSectionHeader(label: 'PRIVACY & SECURITY ARCHITECTURE', color: t.textMuted),
+                _AboutSectionHeader(
+                  label: 'PRIVACY & SECURITY ARCHITECTURE',
+                  color: t.textMuted,
+                ),
                 const SizedBox(height: 10),
                 LayoutBuilder(
                   builder: (context, constraints) {
@@ -498,7 +484,7 @@ class _AboutScreenState extends State<AboutScreen> {
                         crossAxisCount: cols,
                         crossAxisSpacing: 12,
                         mainAxisSpacing: 12,
-                        mainAxisExtent: 126,
+                        mainAxisExtent: 132,
                       ),
                       itemBuilder: (_, idx) {
                         final card = securityCards[idx];
@@ -514,7 +500,11 @@ class _AboutScreenState extends State<AboutScreen> {
                             children: [
                               Row(
                                 children: [
-                                  Icon(card.icon, size: 18, color: const Color(0xFF10B981)),
+                                  Icon(
+                                    card.icon,
+                                    size: 18,
+                                    color: const Color(0xFF10B981),
+                                  ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
@@ -550,7 +540,6 @@ class _AboutScreenState extends State<AboutScreen> {
                     );
                   },
                 ),
-
                 const SizedBox(height: 24),
                 _AboutSectionHeader(label: 'LINKS & LEGAL', color: t.textMuted),
                 const SizedBox(height: 10),
@@ -564,9 +553,9 @@ class _AboutScreenState extends State<AboutScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (widget.workspacePath != null) ...[
+                      if (workspacePath != null) ...[
                         Text(
-                          'Active Vault: ${widget.workspacePath}',
+                          'Active Vault: $workspacePath',
                           style: TextStyle(
                             color: t.textMuted,
                             fontFamily: 'monospace',

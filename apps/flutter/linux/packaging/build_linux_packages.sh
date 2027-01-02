@@ -10,7 +10,7 @@
 
 set -euo pipefail
 
-VERSION_TAG="${1:-v1.0.0}"
+VERSION_TAG="${1:-v1.0.4}"
 OUTPUT_DIR="${2:-/tmp}"
 REQUIRE_ALL=0
 if [[ "${3:-}" == "--require-all" ]]; then
@@ -26,7 +26,12 @@ BUNDLE_DIR="${FLUTTER_DIR}/build/linux/x64/release/bundle"
 ICON_FILE="${FLUTTER_DIR}/assets/images/inkmd_logo.png"
 DESKTOP_FILE="${PACKAGING_DIR}/${APP_ID}.desktop"
 MIME_FILE="${PACKAGING_DIR}/${APP_ID}.xml"
+METAINFO_FILE="${PACKAGING_DIR}/${APP_ID}.metainfo.xml"
 INSTALLER_SCRIPT="${PACKAGING_DIR}/install.sh"
+
+escape_sed_replacement() {
+  printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'
+}
 
 if [[ ! -x "${BUNDLE_DIR}/inkmd" ]]; then
   echo "Error: Flutter Linux release bundle not found at ${BUNDLE_DIR}/inkmd" >&2
@@ -43,6 +48,9 @@ mkdir -p "${OUTPUT_DIR}"
 WORK_DIR="$(mktemp -d -t inkmd-linux-pkg-XXXXXX)"
 trap 'rm -rf "${WORK_DIR}"' EXIT
 
+ESCAPED_SEMVER="$(escape_sed_replacement "${SEMVER}")"
+TODAY_ISO="$(date -u +%Y-%m-%d)"
+
 echo "==> Packaging InkMD ${VERSION_TAG} into ${OUTPUT_DIR}"
 
 # ---------------------------------------------------------------------------
@@ -52,7 +60,7 @@ TAR_STAGE="${WORK_DIR}/tar-stage"
 mkdir -p "${TAR_STAGE}/bundle"
 cp -a "${BUNDLE_DIR}/." "${TAR_STAGE}/bundle/"
 cp -f "${INSTALLER_SCRIPT}" "${TAR_STAGE}/install.sh"
-sed -i "s/^VERSION=\".*\"/VERSION=\"${SEMVER}\"/" "${TAR_STAGE}/install.sh"
+sed -i "s|^VERSION=\".*\"|VERSION=\"${ESCAPED_SEMVER}\"|" "${TAR_STAGE}/install.sh"
 chmod 755 "${TAR_STAGE}/install.sh"
 cp -f "${DESKTOP_FILE}" "${TAR_STAGE}/${APP_ID}.desktop"
 cp -f "${MIME_FILE}" "${TAR_STAGE}/${APP_ID}.xml"
@@ -93,8 +101,12 @@ if [[ -z "${ARCHIVE_LINE}" ]]; then
 fi
 
 tail -n +"${ARCHIVE_LINE}" "$0" | tar -xz -C "${TMP_EXTRACT}"
-chmod 755 "${TMP_EXTRACT}/install.sh"
-"${TMP_EXTRACT}/install.sh" "$@"
+chmod 755 "${TMP_EXTRACT}/install.sh" 2>/dev/null || true
+if [[ -x "${TMP_EXTRACT}/install.sh" ]]; then
+  "${TMP_EXTRACT}/install.sh" "$@"
+else
+  bash "${TMP_EXTRACT}/install.sh" "$@"
+fi
 exit 0
 __INKMD_ARCHIVE_BELOW__
 STUB
@@ -113,6 +125,7 @@ if command -v dpkg-deb >/dev/null 2>&1; then
     "${DEB_STAGE}/usr/bin" \
     "${DEB_STAGE}/usr/share/applications" \
     "${DEB_STAGE}/usr/share/icons/hicolor/512x512/apps" \
+    "${DEB_STAGE}/usr/share/metainfo" \
     "${DEB_STAGE}/usr/share/mime/packages"
 
   cp -a "${BUNDLE_DIR}/." "${DEB_STAGE}/opt/inkmd/"
@@ -124,6 +137,13 @@ if command -v dpkg-deb >/dev/null 2>&1; then
   chmod 644 "${DEB_STAGE}/usr/share/applications/${APP_ID}.desktop"
   cp -f "${ICON_FILE}" "${DEB_STAGE}/usr/share/icons/hicolor/512x512/apps/${APP_ID}.png"
   cp -f "${MIME_FILE}" "${DEB_STAGE}/usr/share/mime/packages/${APP_ID}.xml"
+  if [[ -f "${METAINFO_FILE}" ]]; then
+    sed "s|<release version=\"[^\"]*\" date=\"[^\"]*\" />|<release version=\"${ESCAPED_SEMVER}\" date=\"${TODAY_ISO}\" />|" \
+      "${METAINFO_FILE}" > "${DEB_STAGE}/usr/share/metainfo/${APP_ID}.metainfo.xml"
+    chmod 644 "${DEB_STAGE}/usr/share/metainfo/${APP_ID}.metainfo.xml"
+  fi
+
+  INSTALLED_SIZE="$(du -sk "${DEB_STAGE}" | awk '{print $1}')"
 
   cat > "${DEB_STAGE}/DEBIAN/control" <<EOF
 Package: inkmd
@@ -131,12 +151,16 @@ Version: ${SEMVER}
 Section: editors
 Priority: optional
 Architecture: amd64
+Installed-Size: ${INSTALLED_SIZE}
 Maintainer: Crystal Studio Labs <https://github.com/Crystal-Studio-Labs/InkMD>
 Homepage: https://ink-md.vercel.app/
-Depends: libgtk-3-0, libblkid1, liblzma5
+Depends: libgtk-3-0t64 | libgtk-3-0, libblkid1, liblzma5
+Provides: markdown-editor
+Replaces: inkmd-app, inkmd-desktop
+Conflicts: inkmd-app, inkmd-desktop
 Description: InkMD — Modern Markdown Editor & Workspace
- Distraction-free live Markdown editor, LaTeX math renderer, and Google Drive
- workspace developed by Crystal Studio Labs.
+ Distraction-free live Markdown editor, LaTeX math renderer, Mermaid diagrams,
+ and Google Drive workspace developed by Crystal Studio Labs.
 EOF
 
   cat > "${DEB_STAGE}/DEBIAN/postinst" <<'EOF'
@@ -178,6 +202,7 @@ if command -v appimagetool >/dev/null 2>&1; then
     "${APPDIR}/usr/bin" \
     "${APPDIR}/usr/share/applications" \
     "${APPDIR}/usr/share/icons/hicolor/512x512/apps" \
+    "${APPDIR}/usr/share/metainfo" \
     "${APPDIR}/usr/share/mime/packages"
 
   cp -a "${BUNDLE_DIR}/." "${APPDIR}/usr/bin/"
@@ -196,6 +221,10 @@ EOF
   cp -f "${ICON_FILE}" "${APPDIR}/.DirIcon"
   cp -f "${ICON_FILE}" "${APPDIR}/usr/share/icons/hicolor/512x512/apps/${APP_ID}.png"
   cp -f "${MIME_FILE}" "${APPDIR}/usr/share/mime/packages/${APP_ID}.xml"
+  if [[ -f "${METAINFO_FILE}" ]]; then
+    sed "s|<release version=\"[^\"]*\" date=\"[^\"]*\" />|<release version=\"${ESCAPED_SEMVER}\" date=\"${TODAY_ISO}\" />|" \
+      "${METAINFO_FILE}" > "${APPDIR}/usr/share/metainfo/${APP_ID}.metainfo.xml"
+  fi
 
   APPIMAGE_OUT="${OUTPUT_DIR}/InkMD-${VERSION_TAG}-Linux-x64.AppImage"
   ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 appimagetool --no-appstream "${APPDIR}" "${APPIMAGE_OUT}"

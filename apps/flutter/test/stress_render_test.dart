@@ -243,7 +243,8 @@ $$
 ''';
 
 void main() {
-  testWidgets('InkMarkdownPreview renders FULL stress test without crashing and parses LaTeX',
+  testWidgets(
+      'InkMarkdownPreview renders FULL stress test without crashing and parses LaTeX',
       (WidgetTester tester) async {
     final errors = <FlutterErrorDetails>[];
     final prevOnError = FlutterError.onError;
@@ -298,7 +299,8 @@ void main() {
           ),
         ),
       );
-      expect(fellBack, isFalse, reason: 'Formula failed in flutter_math_fork: $f');
+      expect(fellBack, isFalse,
+          reason: 'Formula failed in flutter_math_fork: $f');
     }
   });
 }

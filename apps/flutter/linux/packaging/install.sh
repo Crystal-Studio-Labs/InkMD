@@ -7,14 +7,16 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_ID="com.crystal.studio.labs.inkmd"
 APP_NAME="InkMD"
-VERSION="1.0.0"
+VERSION="1.0.4"
 
 MODE=""
 UNINSTALL=0
 NON_INTERACTIVE=0
 ASSOCIATE_MD=1
+MIME_FLAG_SET=0
 RELAUNCH=0
 CLEANUP_FILE=""
+WAIT_PID=""
 
 usage() {
   cat <<EOF
@@ -24,13 +26,20 @@ Usage:
   $(basename "$0") [options]
 
 Options:
-  --user             Install for current user (~/.local/share/inkmd)
-  --system           Install system-wide (/opt/inkmd, requires root/pkexec/sudo)
-  --uninstall        Remove an existing InkMD installation
-  --no-mime          Skip setting InkMD as default .md/.markdown handler
-  --yes              Run without interactive prompts
-  -h, --help         Show this help message
+  --user               Install for current user (~/.local/share/inkmd)
+  --system             Install system-wide (/opt/inkmd, requires root/pkexec/sudo)
+  --uninstall          Remove an existing InkMD installation
+  --no-mime            Skip setting InkMD as default .md/.markdown handler
+  --yes                Run without interactive prompts
+  --relaunch           Relaunch InkMD after installation completes
+  --cleanup-file PATH  Delete temporary installer file after completion
+  --wait-pid PID       Wait for running InkMD PID to exit before swapping files
+  -h, --help           Show this help message
 EOF
+}
+
+escape_sed_replacement() {
+  printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -49,6 +58,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --no-mime)
       ASSOCIATE_MD=0
+      MIME_FLAG_SET=1
       shift
       ;;
     --yes|--non-interactive)
@@ -60,7 +70,19 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --cleanup-file)
-      CLEANUP_FILE="${2:-}"
+      if [[ $# -lt 2 ]] || [[ -z "${2:-}" ]]; then
+        echo "Error: --cleanup-file requires a file path." >&2
+        exit 2
+      fi
+      CLEANUP_FILE="$2"
+      shift 2
+      ;;
+    --wait-pid)
+      if [[ $# -lt 2 ]] || [[ ! "${2:-}" =~ ^[0-9]+$ ]]; then
+        echo "Error: --wait-pid requires a numeric PID." >&2
+        exit 2
+      fi
+      WAIT_PID="$2"
       shift 2
       ;;
     -h|--help)
@@ -93,6 +115,26 @@ msg_error() {
     zenity --error --title="${APP_NAME} Setup Error" --width=420 --text="$1" >/dev/null 2>&1 || true
   fi
   echo "Error: $1" >&2
+}
+
+is_dpkg_managed_install() {
+  command -v dpkg >/dev/null 2>&1 && dpkg -S /opt/inkmd/inkmd >/dev/null 2>&1
+}
+
+wait_for_target_pid() {
+  if [[ -z "${WAIT_PID}" ]]; then
+    return 0
+  fi
+  local attempts=0
+  while kill -0 "${WAIT_PID}" >/dev/null 2>&1 && [[ "${attempts}" -lt 150 ]]; do
+    sleep 0.1
+    attempts=$((attempts + 1))
+  done
+}
+
+should_set_mime_default() {
+  # Never silently hijack user MIME defaults during non-interactive auto-updates.
+  [[ "${ASSOCIATE_MD}" -eq 1 ]] && [[ "${NON_INTERACTIVE}" -eq 0 ]] && command -v xdg-mime >/dev/null 2>&1
 }
 
 show_completion_and_launch() {
@@ -139,7 +181,7 @@ if [[ "${UNINSTALL}" -eq 0 ]] && [[ -z "${MODE}" ]]; then
       *) exit 0 ;;
     esac
 
-    if [[ "${UNINSTALL}" -eq 0 ]]; then
+    if [[ "${UNINSTALL}" -eq 0 ]] && [[ "${MIME_FLAG_SET}" -eq 0 ]]; then
       if zenity --question \
         --title="File Associations — InkMD Setup" \
         --width=440 \
@@ -181,14 +223,33 @@ if [[ "${UNINSTALL}" -eq 1 ]] && [[ -z "${MODE}" ]]; then
   fi
 fi
 
+# Never overwrite or wipe a dpkg-managed /opt/inkmd installation.
+if [[ "${MODE}" == "system" ]] && is_dpkg_managed_install; then
+  if [[ "${UNINSTALL}" -eq 1 ]]; then
+    msg_error "InkMD is managed by dpkg/apt. Uninstall with: sudo apt remove inkmd"
+  else
+    msg_error "InkMD is managed by dpkg/apt. Update via your package manager instead of the .run installer."
+  fi
+  exit 3
+fi
+
 # Elevate only for system-wide root copy/removal, keeping desktop launch unprivileged.
 if [[ "${MODE}" == "system" ]] && [[ "$(id -u)" -ne 0 ]]; then
   ELEVATE_ARGS=("--system" "--yes")
   if [[ "${UNINSTALL}" -eq 1 ]]; then
     ELEVATE_ARGS+=("--uninstall")
   fi
-  if [[ "${ASSOCIATE_MD}" -eq 0 ]]; then
+  if [[ "${ASSOCIATE_MD}" -eq 0 ]] || [[ "${NON_INTERACTIVE}" -eq 1 ]]; then
     ELEVATE_ARGS+=("--no-mime")
+  fi
+  if [[ "${RELAUNCH}" -eq 1 ]]; then
+    ELEVATE_ARGS+=("--relaunch")
+  fi
+  if [[ -n "${CLEANUP_FILE}" ]]; then
+    ELEVATE_ARGS+=("--cleanup-file" "${CLEANUP_FILE}")
+  fi
+  if [[ -n "${WAIT_PID}" ]]; then
+    ELEVATE_ARGS+=("--wait-pid" "${WAIT_PID}")
   fi
 
   if [[ "${HAS_GUI}" -eq 1 ]] && command -v pkexec >/dev/null 2>&1; then
@@ -200,11 +261,17 @@ if [[ "${MODE}" == "system" ]] && [[ "$(id -u)" -ne 0 ]]; then
       msg_info "InkMD has been uninstalled from /opt/inkmd."
       exit 0
     fi
-    if [[ "${ASSOCIATE_MD}" -eq 1 ]] && command -v xdg-mime >/dev/null 2>&1; then
+    if should_set_mime_default; then
       xdg-mime default "${APP_ID}.desktop" text/markdown >/dev/null 2>&1 || true
       xdg-mime default "${APP_ID}.desktop" text/x-markdown >/dev/null 2>&1 || true
     fi
     show_completion_and_launch "/opt/inkmd"
+    exit 0
+  elif [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v pkexec >/dev/null 2>&1; then
+    if ! pkexec "${SCRIPT_DIR}/install.sh" "${ELEVATE_ARGS[@]}"; then
+      msg_error "System-wide operation was cancelled or failed."
+      exit 1
+    fi
     exit 0
   elif command -v sudo >/dev/null 2>&1; then
     exec sudo "${SCRIPT_DIR}/install.sh" "${ELEVATE_ARGS[@]}"
@@ -243,6 +310,7 @@ refresh_desktop_caches() {
 }
 
 perform_uninstall() {
+  wait_for_target_pid
   rm -rf "${APP_DIR}"
   rm -f "${BIN_DIR}/inkmd" "${BIN_DIR}/inkmd-uninstall"
   rm -f "${APPS_DIR}/${APP_ID}.desktop"
@@ -264,14 +332,38 @@ if [[ ! -x "${SCRIPT_DIR}/bundle/inkmd" ]]; then
 fi
 
 perform_install() {
-  if command -v pkill >/dev/null 2>&1; then
-    pkill -f "${APP_DIR}/inkmd" >/dev/null 2>&1 || true
-    sleep 0.25
+  wait_for_target_pid
+
+  local parent_dir stage_dir backup_dir escaped_app_dir
+  parent_dir="$(dirname "${APP_DIR}")"
+  stage_dir="${APP_DIR}.new.$$"
+  backup_dir="${APP_DIR}.old.$$"
+
+  mkdir -p "${parent_dir}" "${BIN_DIR}" "${APPS_DIR}" "${ICONS_DIR}" "${MIME_DIR}/packages"
+  rm -rf "${stage_dir}" "${backup_dir}"
+  mkdir -p "${stage_dir}"
+
+  if ! cp -a "${SCRIPT_DIR}/bundle/." "${stage_dir}/"; then
+    rm -rf "${stage_dir}"
+    msg_error "Failed to stage InkMD files into ${stage_dir}."
+    exit 1
   fi
-  mkdir -p "${APP_DIR}" "${BIN_DIR}" "${APPS_DIR}" "${ICONS_DIR}" "${MIME_DIR}/packages"
-  rm -rf "${APP_DIR:?}/"*
-  cp -a "${SCRIPT_DIR}/bundle/." "${APP_DIR}/"
-  chmod 755 "${APP_DIR}/inkmd"
+  chmod 755 "${stage_dir}/inkmd"
+
+  # Atomic directory swap so a failed copy never leaves the user with no app.
+  if [[ -e "${APP_DIR}" ]]; then
+    mv "${APP_DIR}" "${backup_dir}"
+  fi
+  if mv "${stage_dir}" "${APP_DIR}"; then
+    rm -rf "${backup_dir}"
+  else
+    if [[ -e "${backup_dir}" ]]; then
+      mv "${backup_dir}" "${APP_DIR}" || true
+    fi
+    rm -rf "${stage_dir}"
+    msg_error "Failed to swap staged InkMD installation into ${APP_DIR}."
+    exit 1
+  fi
 
   ln -sf "${APP_DIR}/inkmd" "${BIN_DIR}/inkmd"
 
@@ -290,7 +382,8 @@ EOF
   fi
 
   if [[ -f "${SCRIPT_DIR}/${APP_ID}.desktop" ]]; then
-    sed "s|^Exec=inkmd %F$|Exec=\"${APP_DIR}/inkmd\" %F|" \
+    escaped_app_dir="$(escape_sed_replacement "${APP_DIR}")"
+    sed "s|^Exec=inkmd %F$|Exec=\"${escaped_app_dir}/inkmd\" %F|" \
       "${SCRIPT_DIR}/${APP_ID}.desktop" > "${APPS_DIR}/${APP_ID}.desktop"
     chmod 644 "${APPS_DIR}/${APP_ID}.desktop"
   fi
@@ -301,7 +394,7 @@ EOF
 
   refresh_desktop_caches
 
-  if [[ "${ASSOCIATE_MD}" -eq 1 ]] && [[ "${MODE}" == "user" ]] && command -v xdg-mime >/dev/null 2>&1; then
+  if should_set_mime_default && [[ "${MODE}" == "user" ]]; then
     xdg-mime default "${APP_ID}.desktop" text/markdown >/dev/null 2>&1 || true
     xdg-mime default "${APP_ID}.desktop" text/x-markdown >/dev/null 2>&1 || true
   fi

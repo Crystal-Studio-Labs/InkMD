@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/app_info.dart';
 import '../../core/inkmd_logo.dart';
@@ -5,16 +6,20 @@ import '../../core/theme.dart';
 
 class WelcomeTutorialScreen extends StatefulWidget {
   final InkThemeSpec themeSpec;
+  final bool followSystem;
   final String? workspacePath;
   final ValueChanged<InkColorTheme> onChangeTheme;
+  final ValueChanged<bool>? onToggleFollowSystem;
   final Future<String?> Function() onChooseStorageFolder;
   final VoidCallback onFinish;
 
   const WelcomeTutorialScreen({
     super.key,
     required this.themeSpec,
+    this.followSystem = false,
     required this.workspacePath,
     required this.onChangeTheme,
+    this.onToggleFollowSystem,
     required this.onChooseStorageFolder,
     required this.onFinish,
   });
@@ -28,6 +33,7 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
 
   final PageController _pageController = PageController();
   int _pageIndex = 0;
+  int _themeTabIndex = 0; // 0 = Light, 1 = Dark
   String? _selectedFolder;
   bool _hasCustomFolderSelection = false;
   bool _pickingFolder = false;
@@ -36,12 +42,14 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
   void initState() {
     super.initState();
     _selectedFolder = widget.workspacePath;
+    _themeTabIndex = widget.themeSpec.isDark ? 1 : 0;
   }
 
   @override
   void didUpdateWidget(covariant WelcomeTutorialScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_hasCustomFolderSelection && widget.workspacePath != oldWidget.workspacePath) {
+    if (!_hasCustomFolderSelection &&
+        widget.workspacePath != oldWidget.workspacePath) {
       _selectedFolder = widget.workspacePath;
     }
   }
@@ -66,10 +74,12 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
   }
 
   void _goToStep(int index) {
-    _pageController.animateToPage(
-      index.clamp(0, _totalSteps - 1),
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
+    unawaited(
+      _pageController.animateToPage(
+        index.clamp(0, _totalSteps - 1),
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+      ),
     );
   }
 
@@ -81,12 +91,12 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
     return Scaffold(
       backgroundColor: t.background,
       body: AnimatedContainer(
-        duration: const Duration(milliseconds: 240),
+        duration: const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
         color: t.background,
         child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Column(
               children: [
                 _buildTopBar(t),
@@ -116,40 +126,64 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          children: [
-            InkMdLogo(
-              themeSpec: t,
-              size: 28,
-              borderRadius: 8,
-            ),
-            const SizedBox(width: 8),
-            Text('INK', style: TextStyle(color: t.heading, fontWeight: FontWeight.w800, fontSize: 15)),
-            Text('MD', style: TextStyle(color: t.accent, fontWeight: FontWeight.w800, fontSize: 15)),
-            const SizedBox(width: 10),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: t.surface,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: t.border),
+        Flexible(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              InkMdLogo(
+                themeSpec: t,
+                size: 28,
+                borderRadius: 8,
               ),
-              child: Text(
-                'Step ${_pageIndex + 1} / $_totalSteps',
+              const SizedBox(width: 8),
+              Text(
+                'INK',
                 style: TextStyle(
-                  color: t.textMuted,
-                  fontSize: 11,
-                  fontFamily: 'monospace',
-                  fontWeight: FontWeight.w600,
+                  color: t.heading,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
                 ),
               ),
-            ),
-          ],
+              Text(
+                'MD',
+                style: TextStyle(
+                  color: t.accent,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: t.surface,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: t.border),
+                  ),
+                  child: Text(
+                    'Step ${_pageIndex + 1} / $_totalSteps',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: t.textMuted,
+                      fontSize: 11,
+                      fontFamily: 'monospace',
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         TextButton(
           onPressed: widget.onFinish,
-          child: Text('Skip', style: TextStyle(color: t.textMuted, fontWeight: FontWeight.w600)),
+          child: Text(
+            'Skip',
+            style: TextStyle(color: t.textMuted, fontWeight: FontWeight.w600),
+          ),
         ),
       ],
     );
@@ -164,7 +198,9 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
         return SingleChildScrollView(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: (constraints.maxHeight - 24).clamp(0, double.infinity)),
+            constraints: BoxConstraints(
+              minHeight: (constraints.maxHeight - 24).clamp(0, double.infinity),
+            ),
             child: Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: maxWidth),
@@ -184,7 +220,7 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
+            duration: const Duration(milliseconds: 180),
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
               color: t.surface,
@@ -206,7 +242,7 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
           ),
           const SizedBox(height: 16),
           AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
+            duration: const Duration(milliseconds: 180),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             decoration: BoxDecoration(
               color: t.accent.withAlpha(22),
@@ -218,13 +254,16 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
               children: [
                 Icon(Icons.auto_awesome_outlined, size: 13, color: t.accent),
                 const SizedBox(width: 6),
-                Text(
-                  '${InkAppInfo.developer} · v${InkAppInfo.version}',
-                  style: TextStyle(
-                    color: t.accent,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.3,
+                Flexible(
+                  child: Text(
+                    '${InkAppInfo.developer} · v${InkAppInfo.version}',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: t.accent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.3,
+                    ),
                   ),
                 ),
               ],
@@ -243,9 +282,10 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            'A fast, local-first Markdown workspace engineered for distraction-free writing, KaTeX mathematics, and encrypted cloud sync you own.',
+            'A fast, local-first Markdown workspace engineered for distraction-free writing, KaTeX mathematics, Mermaid diagrams, and cloud sync you own.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: t.textSecondary, fontSize: 14, height: 1.55),
+            style:
+                TextStyle(color: t.textSecondary, fontSize: 14, height: 1.55),
           ),
           const SizedBox(height: 20),
           Wrap(
@@ -262,8 +302,8 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
               _FeaturePill(
                 t: t,
                 icon: Icons.functions_rounded,
-                title: 'KaTeX & GFM',
-                subtitle: 'Math, tables & code blocks',
+                title: 'KaTeX & Mermaid',
+                subtitle: 'Math, tables & diagrams',
               ),
               _FeaturePill(
                 t: t,
@@ -279,13 +319,17 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
   }
 
   Widget _buildStepTheme(InkThemeSpec t) {
+    final lightList = InkMdThemes.lightThemes;
+    final darkList = InkMdThemes.darkThemes;
+    final visibleThemes = _themeTabIndex == 0 ? lightList : darkList;
+
     return _buildStepFrame(
       maxWidth: 620,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
+            duration: const Duration(milliseconds: 180),
             width: 56,
             height: 56,
             decoration: BoxDecoration(
@@ -299,24 +343,89 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
           Text(
             'Choose Your Theme',
             textAlign: TextAlign.center,
-            style: TextStyle(color: t.heading, fontSize: 22, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              color: t.heading,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           const SizedBox(height: 8),
           Text(
-            'Paper Light is our crisp white daylight theme, paired with 5 studio dark palettes. Tap any theme to preview live.',
+            '4 calibrated Light palettes and 5 studio Dark palettes — tap any card to preview live.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: t.textSecondary, fontSize: 13.5, height: 1.5),
+            style:
+                TextStyle(color: t.textSecondary, fontSize: 13.5, height: 1.5),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
+          if (widget.onToggleFollowSystem != null) ...[
+            Material(
+              color: t.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(11),
+                side: BorderSide(color: t.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: SwitchListTile(
+                dense: true,
+                value: widget.followSystem,
+                activeThumbColor: t.accent,
+                title: Text(
+                  'Follow System',
+                  style: TextStyle(
+                    color: t.heading,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  'Match your OS light or dark appearance automatically',
+                  style: TextStyle(color: t.textMuted, fontSize: 11.5),
+                ),
+                onChanged: widget.onToggleFollowSystem,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: t.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: t.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _ThemeModeTab(
+                    spec: t,
+                    icon: Icons.light_mode_outlined,
+                    label: 'Light (${lightList.length})',
+                    selected: _themeTabIndex == 0,
+                    onTap: () => setState(() => _themeTabIndex = 0),
+                  ),
+                ),
+                Expanded(
+                  child: _ThemeModeTab(
+                    spec: t,
+                    icon: Icons.dark_mode_outlined,
+                    label: 'Dark (${darkList.length})',
+                    selected: _themeTabIndex == 1,
+                    onTap: () => setState(() => _themeTabIndex = 1),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
           LayoutBuilder(
             builder: (context, constraints) {
-              final cols = constraints.maxWidth >= 540
-                  ? 3
-                  : (constraints.maxWidth >= 320 ? 2 : 1);
+              final cols = constraints.maxWidth >= 520
+                  ? 2
+                  : (constraints.maxWidth >= 340 ? 2 : 1);
               return GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                itemCount: InkMdThemes.all.length,
+                itemCount: visibleThemes.length,
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: cols,
                   crossAxisSpacing: 10,
@@ -324,7 +433,7 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
                   mainAxisExtent: 82,
                 ),
                 itemBuilder: (_, idx) {
-                  final option = InkMdThemes.all[idx];
+                  final option = visibleThemes[idx];
                   final selected = option.id == t.id;
                   return Material(
                     color: selected ? t.hover : t.surface,
@@ -339,7 +448,10 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
                     child: InkWell(
                       onTap: () => widget.onChangeTheme(option.id),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
                         child: Row(
                           children: [
                             Container(
@@ -367,38 +479,38 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          option.label,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: t.heading,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 12.5,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                  Text(
+                                    option.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: t.heading,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5,
+                                    ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    option.isDark ? 'Dark palette' : 'Light default',
+                                    option.description,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: selected ? t.accent : t.textMuted,
                                       fontSize: 11,
-                                      fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                                      fontWeight: selected
+                                          ? FontWeight.w600
+                                          : FontWeight.normal,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                             if (selected)
-                              Icon(Icons.check_circle_rounded, color: option.accent, size: 17),
+                              Icon(
+                                Icons.check_circle_rounded,
+                                color: option.accent,
+                                size: 17,
+                              ),
                           ],
                         ),
                       ),
@@ -421,7 +533,7 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
+            duration: const Duration(milliseconds: 180),
             width: 68,
             height: 68,
             decoration: BoxDecoration(
@@ -435,13 +547,18 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
           Text(
             'Offline Vault & Storage',
             textAlign: TextAlign.center,
-            style: TextStyle(color: t.heading, fontSize: 22, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              color: t.heading,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           const SizedBox(height: 10),
           Text(
             'Your notes live locally on your device as standard .md files. Use the resolved vault folder below or choose a custom directory.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: t.textSecondary, fontSize: 14, height: 1.55),
+            style:
+                TextStyle(color: t.textSecondary, fontSize: 14, height: 1.55),
           ),
           const SizedBox(height: 20),
           Container(
@@ -490,7 +607,9 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
               foregroundColor: t.accent,
               side: BorderSide(color: t.accent.withAlpha(140)),
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             icon: const Icon(Icons.create_new_folder_outlined, size: 18),
             label: Text(
@@ -510,7 +629,7 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
+            duration: const Duration(milliseconds: 180),
             width: 68,
             height: 68,
             decoration: BoxDecoration(
@@ -524,13 +643,18 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
           Text(
             'Optional Google Drive Sync',
             textAlign: TextAlign.center,
-            style: TextStyle(color: t.heading, fontSize: 22, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              color: t.heading,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           const SizedBox(height: 10),
           Text(
             'Sync notes across devices on your own terms. InkMD works 100% offline, and Drive sync is completely optional.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: t.textSecondary, fontSize: 14, height: 1.55),
+            style:
+                TextStyle(color: t.textSecondary, fontSize: 14, height: 1.55),
           ),
           const SizedBox(height: 18),
           Container(
@@ -584,7 +708,7 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
             (i) => GestureDetector(
               onTap: () => _goToStep(i),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
+                duration: const Duration(milliseconds: 180),
                 curve: Curves.easeOutCubic,
                 margin: const EdgeInsets.symmetric(horizontal: 4),
                 width: i == _pageIndex ? 24 : 8,
@@ -608,10 +732,15 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
                     foregroundColor: t.textPrimary,
                     side: BorderSide(color: t.border),
                     minimumSize: const Size(86, 46),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   onPressed: () => _goToStep(_pageIndex - 1),
-                  child: const Text('Back', style: TextStyle(fontWeight: FontWeight.w600)),
+                  child: const Text(
+                    'Back',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
                 const SizedBox(width: 10),
               ],
@@ -622,7 +751,9 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
                     style: FilledButton.styleFrom(
                       backgroundColor: t.accent,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                     onPressed: () {
                       if (isLast) {
@@ -633,7 +764,10 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
                     },
                     child: Text(
                       isLast ? 'Start Writing' : 'Continue',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
                     ),
                   ),
                 ),
@@ -651,6 +785,60 @@ class _WelcomeTutorialScreenState extends State<WelcomeTutorialScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ThemeModeTab extends StatelessWidget {
+  final InkThemeSpec spec;
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ThemeModeTab({
+    required this.spec,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+        decoration: BoxDecoration(
+          color: selected ? spec.accent : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color: selected ? Colors.white : spec.textSecondary,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? Colors.white : spec.textPrimary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -685,12 +873,20 @@ class _FeaturePill extends StatelessWidget {
           const SizedBox(height: 7),
           Text(
             title,
-            style: TextStyle(color: t.heading, fontSize: 12, fontWeight: FontWeight.w700),
+            style: TextStyle(
+              color: t.heading,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           const SizedBox(height: 2),
           Text(
             subtitle,
-            style: TextStyle(color: t.textMuted, fontSize: 11, height: 1.35),
+            style: TextStyle(
+              color: t.textMuted,
+              fontSize: 11,
+              height: 1.35,
+            ),
           ),
         ],
       ),
@@ -724,12 +920,20 @@ class _PrivacyPoint extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: TextStyle(color: t.heading, fontSize: 12.5, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  color: t.heading,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               const SizedBox(height: 3),
               Text(
                 body,
-                style: TextStyle(color: t.textSecondary, fontSize: 12, height: 1.45),
+                style: TextStyle(
+                  color: t.textSecondary,
+                  fontSize: 12,
+                  height: 1.45,
+                ),
               ),
             ],
           ),

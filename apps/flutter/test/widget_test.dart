@@ -1,7 +1,7 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:inkmd_flutter/app/inkmd_app.dart';
 import 'package:inkmd_flutter/core/app_info.dart';
 import 'package:inkmd_flutter/core/changelog_data.dart';
@@ -11,33 +11,88 @@ import 'package:inkmd_flutter/features/onboarding/splash_screen.dart';
 import 'package:inkmd_flutter/features/onboarding/welcome_tutorial.dart';
 import 'package:inkmd_flutter/features/settings/settings_screen.dart';
 import 'package:inkmd_flutter/features/vault/local_vault_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('InkMdThemes keeps Paper Light as sole light theme, 5 dark palettes, migrates sepia, and ships offline changelog',
+  test(
+      'InkMdThemes ships 9 themes (4 light + 5 dark), resolves Follow System, migrates sepia, and ships v1.0.4 changelog',
       () {
-    expect(InkAppInfo.version, '1.0.3');
-    expect(InkAppInfo.buildNumber, 4);
+    expect(InkAppInfo.version, '1.0.4');
+    expect(InkAppInfo.buildNumber, 5);
 
     expect(InkMdThemes.defaultTheme, InkColorTheme.paperLight);
-    expect(InkMdThemes.all, hasLength(6));
+    expect(InkMdThemes.all, hasLength(9));
 
-    final lightThemes = InkMdThemes.all.where((t) => !t.isDark).toList();
-    expect(lightThemes, hasLength(1));
-    expect(lightThemes.single.id, InkColorTheme.paperLight);
-    expect(lightThemes.single.background, const Color(0xFFFFFFFF));
-    expect(lightThemes.single.accent, const Color(0xFFEA580C));
+    final lightThemes = InkMdThemes.lightThemes;
+    expect(lightThemes, hasLength(4));
+    expect(
+      lightThemes.map((t) => t.id).toList(),
+      equals([
+        InkColorTheme.paperLight,
+        InkColorTheme.warmCream,
+        InkColorTheme.solarizedLight,
+        InkColorTheme.nordLight,
+      ]),
+    );
+    expect(lightThemes.first.background, const Color(0xFFFFFFFF));
+    expect(lightThemes.first.accent, const Color(0xFFEA580C));
 
-    final darkThemes = InkMdThemes.all.where((t) => t.isDark).toList();
+    final darkThemes = InkMdThemes.darkThemes;
     expect(darkThemes, hasLength(5));
     expect(
       darkThemes.map((t) => (t.id, t.background, t.accent)).toList(),
       equals([
-        (InkColorTheme.midnightDark, const Color(0xFF121212), const Color(0xFFF97316)),
-        (InkColorTheme.nordicSlate, const Color(0xFF0F172A), const Color(0xFF38BDF8)),
-        (InkColorTheme.obsidianAmoled, const Color(0xFF000000), const Color(0xFFA855F7)),
-        (InkColorTheme.forestPine, const Color(0xFF0B1914), const Color(0xFF10B981)),
-        (InkColorTheme.tokyoDusk, const Color(0xFF16161E), const Color(0xFFF43F5E)),
+        (
+          InkColorTheme.midnightDark,
+          const Color(0xFF121212),
+          const Color(0xFFF97316),
+        ),
+        (
+          InkColorTheme.nordicSlate,
+          const Color(0xFF0F172A),
+          const Color(0xFF38BDF8),
+        ),
+        (
+          InkColorTheme.obsidianAmoled,
+          const Color(0xFF000000),
+          const Color(0xFFA855F7),
+        ),
+        (
+          InkColorTheme.forestPine,
+          const Color(0xFF0B1914),
+          const Color(0xFF10B981),
+        ),
+        (
+          InkColorTheme.tokyoDusk,
+          const Color(0xFF16161E),
+          const Color(0xFFF43F5E),
+        ),
       ]),
+    );
+
+    expect(
+      InkMdThemes.resolveTheme(
+        InkColorTheme.paperLight,
+        true,
+        Brightness.dark,
+      ),
+      InkColorTheme.midnightDark,
+    );
+    expect(
+      InkMdThemes.resolveTheme(
+        InkColorTheme.obsidianAmoled,
+        true,
+        Brightness.light,
+      ),
+      InkColorTheme.paperLight,
+    );
+    expect(
+      InkMdThemes.resolveTheme(
+        InkColorTheme.nordLight,
+        false,
+        Brightness.dark,
+      ),
+      InkColorTheme.nordLight,
     );
 
     expect(InkMdThemes.fromKey('sepia'), InkColorTheme.paperLight);
@@ -49,14 +104,15 @@ void main() {
 
     expect(
       ChangelogData.entries.map((e) => e.version).toList(),
-      equals(['v1.0.3', 'v1.0.2', 'v1.0.1', 'v1.0.0']),
+      equals(['v1.0.4', 'v1.0.3', 'v1.0.2', 'v1.0.1', 'v1.0.0']),
     );
     for (final entry in ChangelogData.entries) {
       expect(entry.items, isNotEmpty);
     }
   });
 
-  testWidgets('SplashScreen defaults to Paper Light and flows through 4-step Welcome Intro with live theme selection',
+  testWidgets(
+      'SplashScreen defaults to Paper Light and flows through 4-step Welcome Intro with Light/Dark theme tabs',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(
@@ -74,7 +130,7 @@ void main() {
     final splashScaffold = tester.widget<Scaffold>(find.byType(Scaffold));
     expect(splashScaffold.backgroundColor, const Color(0xFFFFFFFF));
 
-    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pump(const Duration(milliseconds: 1100));
     await tester.pumpAndSettle();
 
     // Step 1: Welcome to InkMD
@@ -83,12 +139,22 @@ void main() {
     expect(find.text('Welcome to InkMD'), findsOneWidget);
     expect(find.textContaining('Crystal Studio Labs'), findsWidgets);
 
-    // Step 2: Choose Your Theme (Paper Light + 5 dark palettes, updating live)
+    // Step 2: Choose Your Theme (Light 4 + Dark 5 tabs + Follow System)
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     expect(find.text('Step 2 / 4'), findsOneWidget);
     expect(find.text('Choose Your Theme'), findsOneWidget);
-    for (final spec in InkMdThemes.all) {
+    expect(find.text('Follow System'), findsOneWidget);
+    expect(find.text('Light (4)'), findsOneWidget);
+    expect(find.text('Dark (5)'), findsOneWidget);
+
+    for (final spec in InkMdThemes.lightThemes) {
+      expect(find.text(spec.label), findsOneWidget);
+    }
+
+    await tester.tap(find.text('Dark (5)'));
+    await tester.pumpAndSettle();
+    for (final spec in InkMdThemes.darkThemes) {
       expect(find.text(spec.label), findsOneWidget);
     }
 
@@ -100,6 +166,8 @@ void main() {
       const Color(0xFF000000),
     );
 
+    await tester.tap(find.text('Light (4)'));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Paper Light'));
     await tester.tap(find.text('Paper Light'));
     await tester.pumpAndSettle();
@@ -131,7 +199,8 @@ void main() {
     expect(find.text('MD'), findsOneWidget);
   });
 
-  testWidgets('Workspace manages notes, opens separated Settings (with Changelog) and dedicated AboutScreen',
+  testWidgets(
+      'Workspace has zero manual update buttons, collapsible sidebars, Notifications section, and clean AboutScreen',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({'inkmd_onboarding_done': true});
     tester.view.physicalSize = const Size(1280, 800);
@@ -147,64 +216,77 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Open Drawer and create a second note, then delete it cleanly
-    final scaffoldState = tester.state<ScaffoldState>(find.byType(Scaffold));
-    scaffoldState.openDrawer();
-    await tester.pumpAndSettle();
-
+    // Desktop Vault sidebar visible by default
     expect(find.text('VAULT (1)'), findsOneWidget);
     await tester.tap(find.byTooltip('New Note'));
     await tester.pumpAndSettle();
-
-    scaffoldState.openDrawer();
-    await tester.pumpAndSettle();
     expect(find.text('VAULT (2)'), findsOneWidget);
 
+    // Delete newly created note cleanly
     await tester.tap(find.byIcon(Icons.delete_outline).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
-
-    if (!scaffoldState.isDrawerOpen) {
-      scaffoldState.openDrawer();
-      await tester.pumpAndSettle();
-    }
     expect(find.text('VAULT (1)'), findsOneWidget);
-    expect(find.text('Settings & About'), findsNothing);
-    expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('About InkMD'), findsOneWidget);
 
-    // Open strictly separated SettingsScreen
-    await tester.tap(find.text('Settings'));
+    // Toggle Outline sidebar
+    await tester.tap(find.byTooltip('Toggle Outline Sidebar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('OUTLINE ('), findsOneWidget);
+
+    // Open SettingsScreen from top bar
+    await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
 
     expect(find.byType(SettingsScreen), findsOneWidget);
     expect(find.text('About InkMD'), findsNothing);
-    expect(find.text('ABOUT INKMD'), findsNothing);
-    expect(find.text('Sepia Warm'), findsNothing);
+    expect(find.text('Updates'), findsNothing);
+    expect(find.text('Check Now'), findsNothing);
+    expect(find.text('Follow System'), findsOneWidget);
+    expect(find.text('Light (4)'), findsOneWidget);
+    expect(find.text('Dark (5)'), findsOneWidget);
     expect(find.text('Paper Light'), findsOneWidget);
+    expect(find.text('Warm Cream'), findsOneWidget);
+    expect(find.text('Solarized Light'), findsOneWidget);
+    expect(find.text('Nord Light'), findsOneWidget);
+
+    await tester.tap(find.text('Dark (5)'));
+    await tester.pumpAndSettle();
     expect(find.text('Midnight Dark'), findsOneWidget);
     expect(find.text('Nordic Slate'), findsOneWidget);
     expect(find.text('Obsidian AMOLED'), findsOneWidget);
     expect(find.text('Forest Pine'), findsOneWidget);
     expect(find.text('Tokyo Dusk'), findsOneWidget);
 
-    // Wide left nav rail sections
-    expect(find.text('Editor'), findsOneWidget);
-    expect(find.text('Storage & Sync'), findsOneWidget);
-    await tester.tap(find.text('Updates'));
+    // Editor section has Line Height slider
+    await tester.tap(find.text('Editor'));
     await tester.pumpAndSettle();
-    expect(find.text('Installed: v${InkAppInfo.version} (Build ${InkAppInfo.buildNumber})'), findsOneWidget);
-    expect(find.text('Check Now'), findsOneWidget);
-    expect(find.text('Release Notes'), findsNothing);
+    expect(find.text('Editor Font Size'), findsOneWidget);
+    expect(find.text('Line Height'), findsOneWidget);
 
+    // Storage & Sync shows passive auto-update status (zero manual buttons)
+    await tester.tap(find.text('Storage & Sync'));
+    await tester.pumpAndSettle();
+    expect(find.text('Background Updates'), findsOneWidget);
+    expect(find.textContaining('Auto-updates enabled'), findsOneWidget);
+    expect(find.text('Check Now'), findsNothing);
+    expect(find.text('Update'), findsNothing);
+
+    // Notifications section with 3 toggles
+    await tester.tap(find.text('Notifications'));
+    await tester.pumpAndSettle();
+    expect(find.text('Drive sync notifications'), findsOneWidget);
+    expect(find.text('App update notifications'), findsOneWidget);
+    expect(find.text('Desktop/OS system alerts'), findsOneWidget);
+
+    // Changelog section
     await tester.tap(find.text('Changelog'));
     await tester.pumpAndSettle();
+    expect(find.text('v1.0.4'), findsOneWidget);
+    expect(find.text('v1.0.3'), findsOneWidget);
     expect(find.text('v1.0.2'), findsOneWidget);
-    expect(find.text('v1.0.1'), findsOneWidget);
-    expect(find.text('v1.0.0'), findsOneWidget);
 
-    // Navigate back and open dedicated AboutScreen from top bar Info icon
+    // Navigate back and open AboutScreen
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
@@ -215,9 +297,10 @@ void main() {
     expect(find.text('v${InkAppInfo.version}'), findsOneWidget);
     expect(find.text('Build ${InkAppInfo.buildNumber}'), findsOneWidget);
     expect(find.text('Developed By Crystal Studio Labs'), findsOneWidget);
-    expect(find.text('CORE CAPABILITIES'), findsOneWidget);
+    expect(find.text('Auto-updates enabled'), findsOneWidget);
+    expect(find.text('Check Updates'), findsNothing);
+    expect(find.text('Check Now'), findsNothing);
     expect(find.text('Replay Welcome Intro'), findsOneWidget);
-    expect(find.text('Check Updates'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('PRIVACY & SECURITY ARCHITECTURE'),
@@ -239,7 +322,6 @@ void main() {
     expect(find.text('PolyForm Noncommercial 1.0.0'), findsOneWidget);
     expect(find.text('Security Policy'), findsOneWidget);
 
-    // Quick Action: Replay Welcome Intro
     await tester.scrollUntilVisible(
       find.text('Replay Welcome Intro'),
       -250,
@@ -251,7 +333,8 @@ void main() {
     expect(find.byType(WelcomeTutorialScreen), findsOneWidget);
   });
 
-  testWidgets('SettingsScreen uses mobile segmented tabs (<720px) for Settings and Changelog',
+  testWidgets(
+      'SettingsScreen uses mobile segmented tabs (<720px) for Settings and Changelog',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(420, 800);
@@ -270,7 +353,7 @@ void main() {
           driveEmail: null,
           onChangeTheme: (_) {},
           onChangeFontSize: (_) {},
-          onChooseStorageFolder: () async {},
+          onChooseStorageFolder: () async => null,
           onOpenDriveSync: () {},
           onReplayTutorial: () {},
         ),
@@ -280,21 +363,25 @@ void main() {
 
     expect(find.text('About InkMD'), findsNothing);
     expect(find.text('Paper Light'), findsOneWidget);
+    expect(find.text('Check Now'), findsNothing);
     expect(find.text('Changelog'), findsOneWidget);
 
     await tester.tap(find.text('Changelog'));
     await tester.pumpAndSettle();
-    expect(find.text('v1.0.2'), findsOneWidget);
-    expect(find.text('v1.0.1'), findsOneWidget);
+    expect(find.text('v1.0.4'), findsOneWidget);
     expect(find.text('v1.0.0'), findsOneWidget);
   });
 
-  testWidgets('InkMdApp opens passed markdown file argument directly skipping splash',
+  testWidgets(
+      'InkMdApp opens passed markdown file argument directly skipping splash',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({'inkmd_onboarding_done': false});
     final tempDir = Directory.systemTemp.createTempSync('inkmd_cli_open_');
-    final sampleMd = File('${tempDir.path}${Platform.pathSeparator}release-notes.md');
-    sampleMd.writeAsStringSync('# External File\n\nOpened straight from CLI argument.\n');
+    final sampleMd =
+        File('${tempDir.path}${Platform.pathSeparator}release-notes.md');
+    sampleMd.writeAsStringSync(
+      '# External File\n\nOpened straight from CLI argument.\n',
+    );
     addTearDown(() {
       if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
     });
@@ -306,14 +393,25 @@ void main() {
         enableUpdateCheck: false,
       ),
     );
+    for (var i = 0; i < 20; i++) {
+      await tester.pump();
+      if (find.text('release-notes').evaluate().isNotEmpty) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+    }
     await tester.pumpAndSettle();
 
     expect(find.byType(SplashScreen), findsNothing);
     expect(find.text('release-notes'), findsWidgets);
-    expect(find.textContaining('Opened straight from CLI argument.'), findsWidgets);
+    expect(
+      find.textContaining('Opened straight from CLI argument.'),
+      findsWidgets,
+    );
   });
 
-  testWidgets('Save button and Auto-Save toggle track unsaved edits cleanly',
+  testWidgets(
+      'Save button prompts for untitled smart save and Auto-Save toggle tracks unsaved edits',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({'inkmd_onboarding_done': true});
     tester.view.physicalSize = const Size(1280, 800);
@@ -339,15 +437,19 @@ void main() {
     final editorField = find.byWidgetPredicate(
       (w) => w is TextField && w.maxLines == null,
     );
-    await tester.enterText(editorField, '# Manual Save Draft');
+    await tester.enterText(editorField, '# Manual Save Draft\n\nHello');
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.textContaining('Unsaved'), findsOneWidget);
 
+    // Manual save on untitled note opens smart-save dialog pre-filled with slug
     await tester.tap(find.byTooltip('Save Note (Ctrl+S)'));
-    await tester.pump();
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+    await tester.pumpAndSettle();
+    expect(find.text('Save Note'), findsOneWidget);
+    expect(find.text('manual-save-draft'), findsOneWidget);
+
+    await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Unsaved'), findsNothing);
-    expect(find.textContaining('Saved untitled.md'), findsOneWidget);
+    expect(find.textContaining('Saved manual-save-draft.md'), findsOneWidget);
   });
 }

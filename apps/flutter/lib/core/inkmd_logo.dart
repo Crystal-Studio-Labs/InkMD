@@ -23,7 +23,8 @@ class InkMdLogo extends StatelessWidget {
       decoration: BoxDecoration(
         color: themeSpec.surface,
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: themeSpec.border, width: size >= 48 ? 1.5 : 1.0),
+        border:
+            Border.all(color: themeSpec.border, width: size >= 48 ? 1.5 : 1.0),
         boxShadow: size >= 48
             ? [
                 BoxShadow(

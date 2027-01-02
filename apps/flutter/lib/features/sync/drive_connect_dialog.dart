@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'drive_sync_queue.dart';
 import 'google_drive_sync.dart';
 
 Future<void> showDriveConnectDialog({
@@ -7,6 +8,11 @@ Future<void> showDriveConnectDialog({
   required String? lastStatusMessage,
   required Future<void> Function() onSyncPressed,
   required Future<void> Function() onDisconnectPressed,
+  DriveSyncQueue? syncQueue,
+  DateTime? lastSyncedAt,
+  SyncBadgeState? badgeState,
+  bool? autoSyncEnabled,
+  Future<void> Function(bool enabled)? onAutoSyncChanged,
 }) {
   return showDialog<void>(
     context: context,
@@ -15,6 +21,11 @@ Future<void> showDriveConnectDialog({
       lastStatusMessage: lastStatusMessage,
       onSyncPressed: onSyncPressed,
       onDisconnectPressed: onDisconnectPressed,
+      syncQueue: syncQueue,
+      lastSyncedAt: lastSyncedAt,
+      badgeState: badgeState,
+      autoSyncEnabled: autoSyncEnabled,
+      onAutoSyncChanged: onAutoSyncChanged,
     ),
   );
 }
@@ -24,6 +35,11 @@ class DriveConnectDialog extends StatefulWidget {
   final String? lastStatusMessage;
   final Future<void> Function() onSyncPressed;
   final Future<void> Function() onDisconnectPressed;
+  final DriveSyncQueue? syncQueue;
+  final DateTime? lastSyncedAt;
+  final SyncBadgeState? badgeState;
+  final bool? autoSyncEnabled;
+  final Future<void> Function(bool enabled)? onAutoSyncChanged;
 
   const DriveConnectDialog({
     super.key,
@@ -31,6 +47,11 @@ class DriveConnectDialog extends StatefulWidget {
     required this.lastStatusMessage,
     required this.onSyncPressed,
     required this.onDisconnectPressed,
+    this.syncQueue,
+    this.lastSyncedAt,
+    this.badgeState,
+    this.autoSyncEnabled,
+    this.onAutoSyncChanged,
   });
 
   @override
@@ -39,16 +60,58 @@ class DriveConnectDialog extends StatefulWidget {
 
 class _DriveConnectDialogState extends State<DriveConnectDialog> {
   static const _errorRed = Color(0xFFDC2626);
+  static const _okGreen = Color(0xFF10B981);
+  static const _pendingAmber = Color(0xFFF59E0B);
 
   bool _busy = false;
   bool _isError = false;
   String? _statusMessage;
+  bool? _localAutoSync;
 
   @override
   void initState() {
     super.initState();
     _statusMessage = widget.lastStatusMessage;
-    _isError = _statusMessage != null && _statusMessage!.startsWith('Sync error:');
+    _isError =
+        _statusMessage != null && _statusMessage!.startsWith('Sync error:');
+    _localAutoSync =
+        widget.autoSyncEnabled ?? widget.syncQueue?.autoSyncEnabled;
+  }
+
+  String _formatLastSynced(DateTime? dt) {
+    if (dt == null) return 'Not synced yet';
+    final local = dt.toLocal();
+    final diff = DateTime.now().difference(local);
+    if (diff.inSeconds < 10) return 'Just now';
+    if (diff.inMinutes < 1) return '${diff.inSeconds}s ago';
+    if (diff.inHours < 1) return '${diff.inMinutes}m ago';
+    if (diff.inDays < 1) return '${diff.inHours}h ago';
+    final y = local.year.toString().padLeft(4, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '$y-$m-$d $hh:$mm';
+  }
+
+  ({String label, Color color}) _badgeStyle(SyncBadgeState state) {
+    switch (state) {
+      case SyncBadgeState.syncing:
+        return (
+          label: 'Syncing…',
+          color: Theme.of(context).colorScheme.primary
+        );
+      case SyncBadgeState.synced:
+        return (label: 'Synced', color: _okGreen);
+      case SyncBadgeState.pending:
+        return (label: 'Pending', color: _pendingAmber);
+      case SyncBadgeState.error:
+        return (label: 'Error', color: _errorRed);
+      case SyncBadgeState.idle:
+        return (label: 'Connected', color: _okGreen);
+      case SyncBadgeState.disconnected:
+        return (label: 'Offline', color: Theme.of(context).dividerColor);
+    }
   }
 
   Future<void> _handleSync() async {
@@ -100,7 +163,8 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
       setState(() {
         _busy = false;
         _isError = false;
-        _statusMessage = widget.driveService.lastStatus ?? 'Disconnected Google Drive';
+        _statusMessage =
+            widget.driveService.lastStatus ?? 'Disconnected Google Drive';
       });
     } catch (e) {
       if (!mounted) return;
@@ -118,6 +182,19 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
     final surface = Theme.of(context).colorScheme.surface;
     final border = Theme.of(context).dividerColor;
     final driveService = widget.driveService;
+    final effectiveBadge = _busy
+        ? SyncBadgeState.syncing
+        : (widget.badgeState ??
+            widget.syncQueue?.badgeState ??
+            (driveService.isConnected
+                ? SyncBadgeState.idle
+                : SyncBadgeState.disconnected));
+    final badge = _badgeStyle(effectiveBadge);
+    final lastSynced = widget.lastSyncedAt ??
+        widget.syncQueue?.lastSyncedAt ??
+        driveService.lastSyncedAt;
+    final showAutoSyncToggle = driveService.isConnected &&
+        (widget.syncQueue != null || widget.onAutoSyncChanged != null);
 
     return AlertDialog(
       backgroundColor: surface,
@@ -147,30 +224,34 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
                   children: [
                     const Text(
                       'Google Drive Sync',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
-                        color: driveService.isConnected
-                            ? const Color(0xFF10B981).withAlpha(24)
-                            : border.withAlpha(60),
+                        color: effectiveBadge == SyncBadgeState.disconnected
+                            ? border.withAlpha(60)
+                            : badge.color.withAlpha(24),
                         borderRadius: BorderRadius.circular(6),
                         border: Border.all(
-                          color: driveService.isConnected
-                              ? const Color(0xFF10B981).withAlpha(90)
-                              : border,
+                          color: effectiveBadge == SyncBadgeState.disconnected
+                              ? border
+                              : badge.color.withAlpha(90),
                         ),
                       ),
                       child: Text(
-                        driveService.isConnected ? 'Connected' : 'Offline',
+                        badge.label,
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
-                          color: driveService.isConnected
-                              ? const Color(0xFF10B981)
-                              : Theme.of(context).textTheme.bodySmall?.color,
+                          color: effectiveBadge == SyncBadgeState.disconnected
+                              ? Theme.of(context).textTheme.bodySmall?.color
+                              : badge.color,
                         ),
                       ),
                     ),
@@ -178,7 +259,7 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Two-way encrypted OAuth vault sync',
+                  'Two-way OAuth vault sync with auto-refresh',
                   style: TextStyle(
                     fontSize: 11,
                     color: Theme.of(context).textTheme.bodySmall?.color,
@@ -207,7 +288,11 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
                 child: const Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.verified_user_outlined, color: Colors.green, size: 18),
+                    Icon(
+                      Icons.verified_user_outlined,
+                      color: Colors.green,
+                      size: 18,
+                    ),
                     SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -237,13 +322,71 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
                 const SizedBox(height: 12),
                 Text(
                   'Signed in as: ${driveService.connectedEmail}',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ] else if (driveService.isConnected) ...[
                 const SizedBox(height: 12),
                 const Text(
-                  'Connected to Google Drive (in-memory session)',
+                  'Connected to Google Drive',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ],
+              if (driveService.isConnected) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Last synced: ${_formatLastSynced(lastSynced)}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Theme.of(context).textTheme.bodySmall?.color,
+                  ),
+                ),
+              ],
+              if (showAutoSyncToggle) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: border),
+                  ),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Instant Auto-Sync',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              'Syncs changes ~2s after saving',
+                              style: TextStyle(fontSize: 10),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch.adaptive(
+                        value: _localAutoSync ?? true,
+                        onChanged: (next) async {
+                          setState(() => _localAutoSync = next);
+                          if (widget.onAutoSyncChanged != null) {
+                            await widget.onAutoSyncChanged!(next);
+                          } else {
+                            await widget.syncQueue?.setAutoSyncEnabled(next);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ],
               if (_busy) ...[
@@ -261,7 +404,10 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
                       SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: accent,
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -269,13 +415,17 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
                           driveService.isConnected
                               ? 'Syncing notes with Google Drive...'
                               : 'Waiting for browser sign-in...',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ] else if (_statusMessage != null && _statusMessage!.isNotEmpty) ...[
+              ] else if (_statusMessage != null &&
+                  _statusMessage!.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Container(
                   width: double.infinity,
@@ -311,7 +461,10 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
         if (driveService.isConnected)
           TextButton(
             onPressed: _busy ? null : _handleDisconnect,
-            child: const Text('Disconnect', style: TextStyle(color: Colors.redAccent)),
+            child: const Text(
+              'Disconnect',
+              style: TextStyle(color: Colors.redAccent),
+            ),
           ),
         FilledButton.icon(
           style: FilledButton.styleFrom(
@@ -319,8 +472,13 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
             foregroundColor: Colors.white,
           ),
           onPressed: _busy ? null : _handleSync,
-          icon: Icon(driveService.isConnected ? Icons.sync : Icons.login, size: 16),
-          label: Text(driveService.isConnected ? 'Sync Now' : 'Sign in with Drive'),
+          icon: Icon(
+            driveService.isConnected ? Icons.sync : Icons.login,
+            size: 16,
+          ),
+          label: Text(
+            driveService.isConnected ? 'Sync Now' : 'Sign in with Drive',
+          ),
         ),
       ],
     );

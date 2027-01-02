@@ -36,12 +36,58 @@ class ChangelogEntry {
 class ChangelogData {
   static const List<ChangelogEntry> entries = [
     ChangelogEntry(
+      version: 'v1.0.4',
+      date: '2026-12-17',
+      title:
+          '9 Studio Themes, Rendering Overhaul, Signed Auto-Updates & Persistent Drive Sync',
+      summary:
+          'Expanded to 9 studio palettes with Follow System, overhauled Markdown rendering with pure-Dart Mermaid and callouts, switched to zero-button Ed25519-signed auto-updates, added ID-keyed local vault storage with UTF-8 SHA-256 hashing, persistent Google Drive auto-sync, unified notifications, and a lightweight tester/analyzer suite.',
+      isLatest: true,
+      items: [
+        ChangelogItem(
+          type: ChangelogChangeType.feature,
+          text:
+              'Expanded to 9 studio color themes (4 Light: Paper Light, Warm Cream, Solarized Light, Nord Light + 5 Dark) with WCAG AA contrast and a Follow System toggle.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.feature,
+          text:
+              'Overhauled Markdown rendering on flutter_markdown_plus and re_highlight: YAML frontmatter cards, styled callouts, pure-Dart Mermaid flowchart/sequence diagrams, LaTeX environments, footnotes, interactive task checkboxes, ==highlights==, WikiLinks, SVG/relative images, readable line width/height, and an expanded 10-item slash (/) menu.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.feature,
+          text:
+              'Introduced zero-button background auto-updates backed by Ed25519-signed update.json manifests, runtime Linux package detection (AppImage/dpkg/.run), silent Windows upgrades, and dual Android play/direct flavors with ACTION_VIEW SAF file opening.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.fix,
+          text:
+              'Replaced full-vault SharedPreferences JSON dumps with an ID-keyed local vault_index.json and atomic per-note .md files, collision-safe smart untitled saving, corruption recovery, per-tab undo/cursor isolation, and UTF-8 SHA-256 content hashing aligned with Web.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.feature,
+          text:
+              'Added persistent Google Drive OAuth (offline refresh tokens on desktop, silent sign-in restore on Android), nextPageToken pagination, deletion tombstones, conflict-copy safety, 5 MB download guard, coalesced instant auto-sync queue, and a live header status badge.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.feature,
+          text:
+              'Added a unified non-blocking notification service with per-category coalescing, persisted Drive/Update/OS alert toggles, and optional Linux notify-send alerts when unfocused.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.security,
+          text:
+              'Hardened static analysis (strict-casts/inference/raw-types), added the shared Markdown parity corpus and lightweight inkmd-check tester suite, removed leaked build caches, and tightened OAuth and release CI gates.',
+        ),
+      ],
+    ),
+    ChangelogEntry(
       version: 'v1.0.3',
       date: '2026-12-17',
       title: 'Save & Auto-Save, Clean Desktop Updates & Google Drive Modal',
       summary:
           'Added manual Save (Ctrl+S) and Auto-Save toggle with in-place disk write-back, Google Drive branded sync modal, theme-adaptive InkMD logo, clean Linux/Windows in-place replacement, and Play Store-compliant Android manifest.',
-      isLatest: true,
+      isLatest: false,
       items: [
         ChangelogItem(
           type: ChangelogChangeType.feature,

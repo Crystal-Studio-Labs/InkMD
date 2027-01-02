@@ -1,54 +1,73 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/app_info.dart';
 import '../../core/changelog_data.dart';
 import '../../core/theme.dart';
-import '../updater/github_updater_service.dart';
+import '../updater/update_coordinator.dart';
 
 enum SettingsSection {
   appearance,
   editor,
   storageAndSync,
-  updates,
+  notifications,
   changelog,
 }
 
 class SettingsScreen extends StatefulWidget {
   final InkColorTheme activeTheme;
+  final bool followSystem;
   final double fontSize;
+  final double lineHeight;
   final String? workspacePath;
   final int docCount;
   final bool driveConnected;
   final String? driveEmail;
-  final ValueChanged<InkColorTheme> onChangeTheme;
-  final ValueChanged<double> onChangeFontSize;
   final bool autoSave;
+  final bool notifyDriveSync;
+  final bool notifyAppUpdates;
+  final bool notifyOsAlerts;
+  final String? updateStatusLabel;
+  final ValueListenable<UpdateCoordinatorState>? updateStateListenable;
+  final ValueChanged<InkColorTheme> onChangeTheme;
+  final ValueChanged<bool>? onToggleFollowSystem;
+  final ValueChanged<double> onChangeFontSize;
+  final ValueChanged<double>? onChangeLineHeight;
   final ValueChanged<bool>? onToggleAutoSave;
-  final Future<void> Function() onChooseStorageFolder;
+  final ValueChanged<bool>? onToggleNotifyDriveSync;
+  final ValueChanged<bool>? onToggleNotifyAppUpdates;
+  final ValueChanged<bool>? onToggleNotifyOsAlerts;
+  final Future<String?> Function() onChooseStorageFolder;
   final VoidCallback onOpenDriveSync;
   final VoidCallback onReplayTutorial;
-  final UpdateCheckResult? initialUpdateResult;
-  final Future<UpdateCheckResult> Function()? onCheckUpdates;
-  final Future<void> Function(UpdateCheckResult result)? onOpenUpdateDialog;
   final SettingsSection initialSection;
 
   const SettingsScreen({
     super.key,
     required this.activeTheme,
+    this.followSystem = false,
     required this.fontSize,
+    this.lineHeight = 1.65,
     required this.workspacePath,
     required this.docCount,
     required this.driveConnected,
     required this.driveEmail,
-    required this.onChangeTheme,
-    required this.onChangeFontSize,
     this.autoSave = true,
+    this.notifyDriveSync = true,
+    this.notifyAppUpdates = true,
+    this.notifyOsAlerts = false,
+    this.updateStatusLabel,
+    this.updateStateListenable,
+    required this.onChangeTheme,
+    this.onToggleFollowSystem,
+    required this.onChangeFontSize,
+    this.onChangeLineHeight,
     this.onToggleAutoSave,
+    this.onToggleNotifyDriveSync,
+    this.onToggleNotifyAppUpdates,
+    this.onToggleNotifyOsAlerts,
     required this.onChooseStorageFolder,
     required this.onOpenDriveSync,
     required this.onReplayTutorial,
-    this.initialUpdateResult,
-    this.onCheckUpdates,
-    this.onOpenUpdateDialog,
     this.initialSection = SettingsSection.appearance,
   });
 
@@ -58,58 +77,52 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late InkColorTheme _selectedTheme;
+  late bool _followSystem;
   late double _fontSize;
+  late double _lineHeight;
   late bool _autoSave;
+  late bool _notifyDriveSync;
+  late bool _notifyAppUpdates;
+  late bool _notifyOsAlerts;
+  String? _workspacePath;
   late SettingsSection _activeSection;
   int _mobileTabIndex = 0; // 0 = Settings, 1 = Changelog
-  UpdateCheckResult? _updateResult;
-  bool _checkingUpdates = false;
+  int _themeTabIndex = 0; // 0 = Light, 1 = Dark
 
   @override
   void initState() {
     super.initState();
     _selectedTheme = widget.activeTheme;
+    _followSystem = widget.followSystem;
     _fontSize = widget.fontSize;
+    _lineHeight = widget.lineHeight;
     _autoSave = widget.autoSave;
+    _notifyDriveSync = widget.notifyDriveSync;
+    _notifyAppUpdates = widget.notifyAppUpdates;
+    _notifyOsAlerts = widget.notifyOsAlerts;
+    _workspacePath = widget.workspacePath;
     _activeSection = widget.initialSection;
-    _mobileTabIndex = widget.initialSection == SettingsSection.changelog ? 1 : 0;
-    _updateResult = widget.initialUpdateResult;
+    _mobileTabIndex =
+        widget.initialSection == SettingsSection.changelog ? 1 : 0;
+    _themeTabIndex = InkMdThemes.specOf(widget.activeTheme).isDark ? 1 : 0;
   }
 
-  Future<void> _handleCheckUpdates() async {
-    if (widget.onCheckUpdates == null || _checkingUpdates) return;
-    setState(() => _checkingUpdates = true);
-    final res = await widget.onCheckUpdates!();
-    if (!mounted) return;
-    setState(() {
-      _checkingUpdates = false;
-      _updateResult = res;
-    });
-    if (res.hasUpdate && widget.onOpenUpdateDialog != null) {
-      await widget.onOpenUpdateDialog!(res);
-    }
-  }
-
-  String _formatUpdateSubtitle() {
-    final res = _updateResult;
-    if (res == null) return 'Ready to check GitHub Releases';
-    switch (res.outcome) {
-      case UpdateCheckOutcome.updateAvailable:
-        return 'New version v${res.release!.normalizedVersion} is available';
-      case UpdateCheckOutcome.upToDate:
-        return 'Up to date (v${InkAppInfo.version})';
-      case UpdateCheckOutcome.skippedByUser:
-        return 'Skipped v${res.release?.normalizedVersion ?? ''} · Tap Check Now to inspect';
-      case UpdateCheckOutcome.skippedByCooldown:
-        return 'Checked recently · v${InkAppInfo.version}';
-      case UpdateCheckOutcome.error:
-        return res.errorMessage ?? 'Unable to reach GitHub Releases';
+  Future<void> _handleChooseFolder() async {
+    final chosen = await widget.onChooseStorageFolder();
+    if (chosen != null && mounted) {
+      setState(() => _workspacePath = chosen);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final spec = InkMdThemes.specOf(_selectedTheme);
+    final platformBrightness = MediaQuery.platformBrightnessOf(context);
+    final effectiveTheme = InkMdThemes.resolveTheme(
+      _selectedTheme,
+      _followSystem,
+      platformBrightness,
+    );
+    final spec = InkMdThemes.specOf(effectiveTheme);
 
     return Theme(
       data: spec.toThemeData(),
@@ -139,36 +152,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildWideLayout(InkThemeSpec spec) {
-    final navItems = [
+    const navItems = [
       (
         section: SettingsSection.appearance,
         icon: Icons.palette_outlined,
         label: 'Appearance',
-        hasBadge: false,
       ),
       (
         section: SettingsSection.editor,
         icon: Icons.text_fields_rounded,
         label: 'Editor',
-        hasBadge: false,
       ),
       (
         section: SettingsSection.storageAndSync,
         icon: Icons.folder_copy_outlined,
         label: 'Storage & Sync',
-        hasBadge: false,
       ),
       (
-        section: SettingsSection.updates,
-        icon: Icons.system_update_outlined,
-        label: 'Updates',
-        hasBadge: _updateResult?.hasUpdate == true,
+        section: SettingsSection.notifications,
+        icon: Icons.notifications_outlined,
+        label: 'Notifications',
       ),
       (
         section: SettingsSection.changelog,
         icon: Icons.history_rounded,
         label: 'Changelog',
-        hasBadge: false,
       ),
     ];
 
@@ -185,7 +193,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
             children: [
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 child: Text(
                   'PREFERENCES',
                   style: TextStyle(
@@ -197,7 +206,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 4),
-              for (final item in navItems) ...[
+              for (final item in navItems)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: _RailNavTile(
@@ -205,14 +214,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: item.icon,
                     label: item.label,
                     selected: _activeSection == item.section,
-                    hasBadge: item.hasBadge,
                     onTap: () => setState(() {
                       _activeSection = item.section;
-                      _mobileTabIndex = item.section == SettingsSection.changelog ? 1 : 0;
+                      _mobileTabIndex =
+                          item.section == SettingsSection.changelog ? 1 : 0;
                     }),
                   ),
                 ),
-              ],
             ],
           ),
         ),
@@ -220,7 +228,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 700),
+              constraints: const BoxConstraints(maxWidth: 720),
               child: ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
@@ -242,8 +250,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return _buildEditorSection(spec);
       case SettingsSection.storageAndSync:
         return _buildStorageAndSyncSection(spec);
-      case SettingsSection.updates:
-        return _buildUpdatesSection(spec);
+      case SettingsSection.notifications:
+        return _buildNotificationsSection(spec);
       case SettingsSection.changelog:
         return _buildChangelogSection(spec);
     }
@@ -301,7 +309,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const SizedBox(height: 22),
                     _buildStorageAndSyncSection(spec),
                     const SizedBox(height: 22),
-                    _buildUpdatesSection(spec),
+                    _buildNotificationsSection(spec),
                     const SizedBox(height: 20),
                   ],
                 )
@@ -318,13 +326,78 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildAppearanceSection(InkThemeSpec spec) {
+    final lightList = InkMdThemes.lightThemes;
+    final darkList = InkMdThemes.darkThemes;
+    final visibleThemes = _themeTabIndex == 0 ? lightList : darkList;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _SectionHeader(
           title: 'Appearance',
-          subtitle: 'Paper Light is the sole daylight theme, paired with 5 studio dark palettes.',
+          subtitle:
+              'Choose from 4 calibrated Light themes and 5 studio Dark palettes, or follow your system.',
           spec: spec,
+        ),
+        const SizedBox(height: 12),
+        Material(
+          color: spec.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(11),
+            side: BorderSide(color: spec.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SwitchListTile(
+            value: _followSystem,
+            activeThumbColor: spec.accent,
+            title: Text(
+              'Follow System',
+              style: TextStyle(
+                color: spec.heading,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            subtitle: Text(
+              'Automatically switch between Light and Dark to match your OS',
+              style: TextStyle(color: spec.textMuted, fontSize: 11.5),
+            ),
+            onChanged: (next) {
+              setState(() => _followSystem = next);
+              widget.onToggleFollowSystem?.call(next);
+            },
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: spec.surface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: spec.border),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _MobileSegmentedTab(
+                  spec: spec,
+                  label: 'Light (${lightList.length})',
+                  icon: Icons.light_mode_outlined,
+                  selected: _themeTabIndex == 0,
+                  onTap: () => setState(() => _themeTabIndex = 0),
+                ),
+              ),
+              Expanded(
+                child: _MobileSegmentedTab(
+                  spec: spec,
+                  label: 'Dark (${darkList.length})',
+                  icon: Icons.dark_mode_outlined,
+                  selected: _themeTabIndex == 1,
+                  onTap: () => setState(() => _themeTabIndex = 1),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         LayoutBuilder(
@@ -339,9 +412,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 crossAxisSpacing: 10,
                 mainAxisExtent: 82,
               ),
-              itemCount: InkMdThemes.all.length,
+              itemCount: visibleThemes.length,
               itemBuilder: (_, idx) {
-                final option = InkMdThemes.all[idx];
+                final option = visibleThemes[idx];
                 final selected = option.id == _selectedTheme;
                 return Material(
                   color: spec.surface,
@@ -359,7 +432,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       widget.onChangeTheme(option.id);
                     },
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                       child: Row(
                         children: [
                           Container(
@@ -403,7 +479,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     ),
                                     const SizedBox(width: 6),
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
                                       decoration: BoxDecoration(
                                         color: spec.background,
                                         borderRadius: BorderRadius.circular(5),
@@ -426,14 +505,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   option.description,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: spec.textMuted, fontSize: 11),
+                                  style: TextStyle(
+                                    color: spec.textMuted,
+                                    fontSize: 11,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                           if (selected) ...[
                             const SizedBox(width: 6),
-                            Icon(Icons.check_circle_rounded, color: option.accent, size: 18),
+                            Icon(
+                              Icons.check_circle_rounded,
+                              color: option.accent,
+                              size: 18,
+                            ),
                           ],
                         ],
                       ),
@@ -454,7 +540,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: [
         _SectionHeader(
           title: 'Editor',
-          subtitle: 'Adjust Markdown typography scale across editor and preview panes.',
+          subtitle:
+              'Adjust Markdown typography scale and spacing across editor and preview panes.',
           spec: spec,
         ),
         const SizedBox(height: 12),
@@ -471,12 +558,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Editor Font Size',
-                    style: TextStyle(color: spec.heading, fontWeight: FontWeight.w600, fontSize: 13.5),
+                  Flexible(
+                    child: Text(
+                      'Editor Font Size',
+                      style: TextStyle(
+                        color: spec.heading,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                      ),
+                    ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: spec.accent.withAlpha(24),
                       borderRadius: BorderRadius.circular(6),
@@ -494,7 +588,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
               Slider(
-                value: _fontSize,
+                value: _fontSize.clamp(12, 20),
                 min: 12,
                 max: 20,
                 divisions: 8,
@@ -502,6 +596,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onChanged: (next) {
                   setState(() => _fontSize = next);
                   widget.onChangeFontSize(next);
+                },
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Line Height',
+                      style: TextStyle(
+                        color: spec.heading,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: spec.accent.withAlpha(24),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '${_lineHeight.toStringAsFixed(2)}×',
+                      style: TextStyle(
+                        color: spec.accent,
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Slider(
+                value: _lineHeight.clamp(1.3, 2.1),
+                min: 1.3,
+                max: 2.1,
+                divisions: 16,
+                activeColor: spec.accent,
+                onChanged: (next) {
+                  setState(() => _lineHeight = next);
+                  widget.onChangeLineHeight?.call(next);
                 },
               ),
               const SizedBox(height: 6),
@@ -514,11 +652,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   border: Border.all(color: spec.border),
                 ),
                 child: Text(
-                  '# Markdown Preview Sample\n\$E = mc^2\$ · **Crystal Studio Labs**',
+                  '# Markdown Preview Sample\n\$E = mc^2\$ · **Crystal Studio Labs**\nReadable line spacing for long drafts.',
                   style: TextStyle(
                     fontFamily: 'monospace',
                     fontSize: _fontSize,
-                    height: 1.5,
+                    height: _lineHeight,
                     color: spec.textPrimary,
                   ),
                 ),
@@ -540,10 +678,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               activeThumbColor: spec.accent,
               title: Text(
                 'Auto-Save Changes',
-                style: TextStyle(color: spec.heading, fontSize: 13.5, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  color: spec.heading,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               subtitle: Text(
-                'Automatically save edits to your vault and opened local .md files as you type',
+                'Automatically persist edits as ID-keyed .md files in your vault as you type',
                 style: TextStyle(color: spec.textMuted, fontSize: 11.5),
               ),
               onChanged: (next) {
@@ -557,13 +699,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _buildPassiveUpdateRow(InkThemeSpec spec) {
+    Widget renderRow(String label, {bool ready = false}) {
+      return ListTile(
+        leading: Icon(
+          ready ? Icons.system_update_alt_rounded : Icons.verified_outlined,
+          color: ready ? spec.accent : const Color(0xFF10B981),
+        ),
+        title: Text(
+          'Background Updates',
+          style: TextStyle(
+            color: spec.heading,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Text(
+          'v${InkAppInfo.version} (Build ${InkAppInfo.buildNumber}) · $label',
+          style: TextStyle(
+            color: ready ? spec.accent : spec.textMuted,
+            fontSize: 11.5,
+          ),
+        ),
+      );
+    }
+
+    final listenable = widget.updateStateListenable;
+    if (listenable != null) {
+      return ValueListenableBuilder<UpdateCoordinatorState>(
+        valueListenable: listenable,
+        builder: (_, state, __) => renderRow(
+          state.passiveStatusLabel,
+          ready: state.isRestartReady,
+        ),
+      );
+    }
+    return renderRow(widget.updateStatusLabel ?? 'Auto-updates enabled');
+  }
+
   Widget _buildStorageAndSyncSection(InkThemeSpec spec) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _SectionHeader(
           title: 'Storage & Sync',
-          subtitle: 'Manage local .md storage, Google Drive sync, and onboarding walkthrough.',
+          subtitle:
+              'Manage local .md storage, persistent Google Drive sync, and silent background updates.',
           spec: spec,
         ),
         const SizedBox(height: 12),
@@ -580,17 +761,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 leading: Icon(Icons.folder_outlined, color: spec.accent),
                 title: Text(
                   'Offline Notes Folder',
-                  style: TextStyle(color: spec.heading, fontSize: 13.5, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: spec.heading,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 subtitle: Text(
-                  widget.workspacePath ?? 'Default local app vault (${widget.docCount} notes)',
+                  _workspacePath ??
+                      'Default local app vault (${widget.docCount} notes)',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: spec.textMuted, fontFamily: 'monospace', fontSize: 11),
+                  style: TextStyle(
+                    color: spec.textMuted,
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                  ),
                 ),
                 trailing: TextButton(
-                  onPressed: widget.onChooseStorageFolder,
-                  child: Text('Choose', style: TextStyle(color: spec.accent, fontWeight: FontWeight.w700)),
+                  onPressed: _handleChooseFolder,
+                  child: Text(
+                    'Choose',
+                    style: TextStyle(
+                      color: spec.accent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ),
               Divider(height: 1, color: spec.border),
@@ -598,7 +794,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 leading: Icon(Icons.cloud_outlined, color: spec.accent),
                 title: Text(
                   'Google Drive Sync',
-                  style: TextStyle(color: spec.heading, fontSize: 13.5, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: spec.heading,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 subtitle: Text(
                   widget.driveConnected
@@ -615,11 +815,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
               Divider(height: 1, color: spec.border),
+              _buildPassiveUpdateRow(spec),
+              Divider(height: 1, color: spec.border),
               ListTile(
                 leading: Icon(Icons.school_outlined, color: spec.accent),
                 title: Text(
                   'Replay Welcome Intro',
-                  style: TextStyle(color: spec.heading, fontSize: 13.5, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: spec.heading,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 subtitle: Text(
                   'Revisit themes, local vault storage, and Drive privacy guide',
@@ -640,85 +846,97 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildUpdatesSection(InkThemeSpec spec) {
-    final hasUpdate = _updateResult?.hasUpdate == true && widget.onOpenUpdateDialog != null;
+  Widget _buildNotificationsSection(InkThemeSpec spec) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _SectionHeader(
-          title: 'Updates',
-          subtitle: 'Check GitHub Releases for SHA-256 verified desktop and Android installers.',
+          title: 'Notifications',
+          subtitle:
+              'Control non-blocking in-app toasts and background desktop/OS alerts.',
           spec: spec,
         ),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: spec.surface,
+        Material(
+          color: spec.surface,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: spec.border),
+            side: BorderSide(color: spec.border),
           ),
-          child: Row(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
             children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: spec.accent.withAlpha(24),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(Icons.system_update_outlined, color: spec.accent, size: 22),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Installed: v${InkAppInfo.version} (Build ${InkAppInfo.buildNumber})',
-                      style: TextStyle(
-                        color: spec.heading,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      _formatUpdateSubtitle(),
-                      style: TextStyle(
-                        color: _updateResult?.hasUpdate == true ? spec.accent : spec.textMuted,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              if (_checkingUpdates)
-                SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: spec.accent),
-                )
-              else if (hasUpdate)
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: spec.accent,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              SwitchListTile(
+                value: _notifyDriveSync,
+                activeThumbColor: spec.accent,
+                secondary: Icon(Icons.cloud_done_outlined, color: spec.accent),
+                title: Text(
+                  'Drive sync notifications',
+                  style: TextStyle(
+                    color: spec.heading,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
                   ),
-                  onPressed: () => widget.onOpenUpdateDialog!(_updateResult!),
-                  child: const Text('Update', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                )
-              else
-                FilledButton.tonal(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: spec.accent.withAlpha(26),
-                    foregroundColor: spec.accent,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  ),
-                  onPressed: widget.onCheckUpdates != null ? _handleCheckUpdates : null,
-                  child: const Text('Check Now', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                 ),
+                subtitle: Text(
+                  'Show compact status toasts when Drive finishes syncing or needs reconnection',
+                  style: TextStyle(color: spec.textMuted, fontSize: 11.5),
+                ),
+                onChanged: (next) {
+                  setState(() => _notifyDriveSync = next);
+                  widget.onToggleNotifyDriveSync?.call(next);
+                },
+              ),
+              Divider(height: 1, color: spec.border),
+              SwitchListTile(
+                value: _notifyAppUpdates,
+                activeThumbColor: spec.accent,
+                secondary: Icon(
+                  Icons.system_update_alt_rounded,
+                  color: spec.accent,
+                ),
+                title: Text(
+                  'App update notifications',
+                  style: TextStyle(
+                    color: spec.heading,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Notify silently when a signed update is staged and ready for next launch',
+                  style: TextStyle(color: spec.textMuted, fontSize: 11.5),
+                ),
+                onChanged: (next) {
+                  setState(() => _notifyAppUpdates = next);
+                  widget.onToggleNotifyAppUpdates?.call(next);
+                },
+              ),
+              Divider(height: 1, color: spec.border),
+              SwitchListTile(
+                value: _notifyOsAlerts,
+                activeThumbColor: spec.accent,
+                secondary: Icon(
+                  Icons.desktop_windows_outlined,
+                  color: spec.accent,
+                ),
+                title: Text(
+                  'Desktop/OS system alerts',
+                  style: TextStyle(
+                    color: spec.heading,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: Text(
+                  'Send native OS alerts (e.g. notify-send on Linux) when InkMD is unfocused',
+                  style: TextStyle(color: spec.textMuted, fontSize: 11.5),
+                ),
+                onChanged: (next) {
+                  setState(() => _notifyOsAlerts = next);
+                  widget.onToggleNotifyOsAlerts?.call(next);
+                },
+              ),
             ],
           ),
         ),
@@ -736,7 +954,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           spec: spec,
         ),
         const SizedBox(height: 12),
-        for (final entry in ChangelogData.entries) ...[
+        for (final entry in ChangelogData.entries)
           Container(
             margin: const EdgeInsets.only(bottom: 14),
             padding: const EdgeInsets.all(16),
@@ -744,7 +962,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               color: spec.surface,
               borderRadius: BorderRadius.circular(11),
               border: Border.all(
-                color: entry.isLatest ? spec.accent.withAlpha(110) : spec.border,
+                color:
+                    entry.isLatest ? spec.accent.withAlpha(110) : spec.border,
               ),
             ),
             child: Column(
@@ -756,11 +975,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: entry.isLatest ? spec.accent : spec.background,
                         borderRadius: BorderRadius.circular(6),
-                        border: entry.isLatest ? null : Border.all(color: spec.border),
+                        border: entry.isLatest
+                            ? null
+                            : Border.all(color: spec.border),
                       ),
                       child: Text(
                         entry.version,
@@ -774,7 +998,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     if (entry.isLatest)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: spec.accent.withAlpha(24),
                           borderRadius: BorderRadius.circular(999),
@@ -818,7 +1045,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                for (final item in entry.items) ...[
+                for (final item in entry.items)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
@@ -839,11 +1066,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                     ),
                   ),
-                ],
               ],
             ),
           ),
-        ],
       ],
     );
   }
@@ -892,7 +1117,6 @@ class _RailNavTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool selected;
-  final bool hasBadge;
   final VoidCallback onTap;
 
   const _RailNavTile({
@@ -900,7 +1124,6 @@ class _RailNavTile extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.selected,
-    required this.hasBadge,
     required this.onTap,
   });
 
@@ -922,7 +1145,11 @@ class _RailNavTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(icon, size: 18, color: selected ? spec.accent : spec.textSecondary),
+              Icon(
+                icon,
+                size: 18,
+                color: selected ? spec.accent : spec.textSecondary,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -934,15 +1161,6 @@ class _RailNavTile extends StatelessWidget {
                   ),
                 ),
               ),
-              if (hasBadge)
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: spec.accent,
-                    shape: BoxShape.circle,
-                  ),
-                ),
             ],
           ),
         ),
@@ -971,8 +1189,9 @@ class _MobileSegmentedTab extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
         decoration: BoxDecoration(
           color: selected ? spec.accent : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
@@ -980,14 +1199,21 @@ class _MobileSegmentedTab extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 15, color: selected ? Colors.white : spec.textSecondary),
+            Icon(
+              icon,
+              size: 15,
+              color: selected ? Colors.white : spec.textSecondary,
+            ),
             const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? Colors.white : spec.textPrimary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? Colors.white : spec.textPrimary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],

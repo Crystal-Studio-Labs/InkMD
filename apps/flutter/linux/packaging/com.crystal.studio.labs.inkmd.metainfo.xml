@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.crystal.studio.labs.inkmd</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-PolyForm-Noncommercial-1.0.0</project_license>
+  <name>InkMD</name>
+  <summary>Modern Markdown editor, LaTeX renderer, and Google Drive workspace</summary>
+  <developer id="com.crystal.studio.labs">
+    <name>Crystal Studio Labs</name>
+  </developer>
+  <description>
+    <p>
+      InkMD is a distraction-free cross-platform Markdown editor with live preview,
+      LaTeX math rendering, Mermaid diagrams, callouts, 9 studio themes, and
+      persistent Google Drive sync with instant auto-sync.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.crystal.studio.labs.inkmd.desktop</launchable>
+  <url type="homepage">https://ink-md.vercel.app/</url>
+  <url type="bugtracker">https://github.com/Crystal-Studio-Labs/InkMD/issues</url>
+  <categories>
+    <category>Office</category>
+    <category>Utility</category>
+    <category>TextEditor</category>
+  </categories>
+  <provides>
+    <binary>inkmd</binary>
+    <mediatype>text/markdown</mediatype>
+    <mediatype>text/x-markdown</mediatype>
+  </provides>
+  <releases>
+    <release version="1.0.4" date="2027-01-01" />
+  </releases>
+</component>

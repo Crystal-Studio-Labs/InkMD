@@ -5,7 +5,8 @@ import 'package:inkmd_flutter/features/sync/google_drive_sync.dart';
 
 class _DirectHttpOverrides extends HttpOverrides {
   @override
-  String findProxyFromEnvironment(Uri url, Map<String, String>? environment) => 'DIRECT';
+  String findProxyFromEnvironment(Uri url, Map<String, String>? environment) =>
+      'DIRECT';
 }
 
 void main() {
@@ -15,18 +16,21 @@ void main() {
     });
 
     test('sanitizes traversal paths and invalid filename chars', () {
-      expect(sanitizeDriveFilename('../../secret/../../note.md'), '____secret_____note');
+      expect(sanitizeDriveFilename('../../secret/../../note.md'),
+          '____secret_____note');
       expect(sanitizeDriveFilename(''), 'untitled');
     });
 
-    test('escapes HTML in loopback OAuth error responses and rejects ?error=', () async {
+    test('escapes HTML in loopback OAuth error responses and rejects ?error=',
+        () async {
       await HttpOverrides.runWithHttpOverrides(() async {
         late String html;
         late int status;
         final service = GoogleDriveSyncService(
           desktopClientIdOverride: 'test-id',
           urlLauncher: (authUri) async {
-            final redirect = Uri.parse(authUri.queryParameters['redirect_uri']!);
+            final redirect =
+                Uri.parse(authUri.queryParameters['redirect_uri']!);
             final io = HttpClient();
             try {
               final req = await io.getUrl(
