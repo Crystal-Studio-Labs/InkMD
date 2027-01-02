@@ -93,7 +93,7 @@ jobs:
           if-no-files-found: error
 
   android:
-    name: Build Android (Play .aab & Direct .apk)
+    name: Build Android (Samsung APK & Direct APKs)
     needs: [gate]
     runs-on: ubuntu-latest
     steps:
@@ -130,7 +130,7 @@ jobs:
           keyAlias=${ANDROID_KEY_ALIAS}
           storeFile=${{ runner.temp }}/inkmd-release.jks
           EOF
-      - name: Build Play App Bundle (.aab) & Direct APKs (.apk)
+      - name: Build Samsung Galaxy Store APK & Direct APKs
         working-directory: apps/flutter
         run: |
           flutter pub get
@@ -139,9 +139,9 @@ jobs:
             --dart-define="GOOGLE_CLIENT_ID=${{ vars.GOOGLE_CLIENT_ID }}"
             --dart-define="UPDATE_SIGNING_PUBLIC_KEY=${{ vars.UPDATE_SIGNING_PUBLIC_KEY }}"
           )
-          flutter build appbundle --release --flavor play "${DART_DEFINES[@]}"
-          cp build/app/outputs/bundle/playRelease/app-play-release.aab \
-            "${{ runner.temp }}/android-out/InkMD-${{ github.ref_name }}-Android-Play.aab"
+          flutter build apk --release --flavor play "${DART_DEFINES[@]}"
+          cp build/app/outputs/flutter-apk/app-play-release.apk \
+            "${{ runner.temp }}/android-out/InkMD-${{ github.ref_name }}-Android-Samsung-Universal.apk"
 
           flutter build apk --release --flavor direct "${DART_DEFINES[@]}"
           cp build/app/outputs/flutter-apk/app-direct-release.apk \
