@@ -53,14 +53,23 @@ Built by **[Crystal Studio Labs](https://github.com/Crystal-Studio-Labs)** with 
 
 ## 📱 Platforms & Installers
 
-InkMD **v1.0.5** ships first-class **Web**, **Desktop**, and **Mobile** builds from a single unified monorepo. Every release is published atomically with an **Ed25519-signed `update.json` manifest** (`update.json.sig`) and **`SHA256SUMS.txt`** checksums on [GitHub Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest).
+<p align="left">
+  <a href="https://github.com/Crystal-Studio-Labs/InkMD/releases/latest">
+    <img src="https://img.shields.io/badge/GET_IT_ON-GitHub_Releases-181717?style=for-the-badge&logo=github&logoColor=white" alt="Get it on GitHub Releases" />
+  </a>
+  <a href="https://crystalstudiolabs.itch.io/inkmd">
+    <img src="https://img.shields.io/badge/AVAILABLE_ON-itch.io-FA5C5C?style=for-the-badge&logo=itch.io&logoColor=white" alt="Available on itch.io" />
+  </a>
+</p>
+
+InkMD **v1.0.5** ships first-class **Web**, **Desktop**, and **Mobile** builds from a single unified monorepo. Every release is published atomically with an **Ed25519-signed `update.json` manifest** (`update.json.sig`) and **`SHA256SUMS.txt`** checksums on [GitHub Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) and mirrored on [itch.io](https://crystalstudiolabs.itch.io/inkmd).
 
 | Platform | Package / Distribution | Storage & Integration | Download / Access |
 | :--- | :--- | :--- | :--- |
 | **Web / PWA** | React 19 + Vite 6 + CodeMirror 6 | Cached IndexedDB persistence, silent PWA Service Worker updates, File System Access API (`Ctrl+S` write-back), persistent Google Drive auto-sync with live status badge | [Open ink-md.vercel.app](https://ink-md.vercel.app/) · [Web Bundle](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
-| **Windows (x64)** | Inno Setup 6 GUI Wizard (`InkMD-v1.0.5-Windows-x64-Setup.exe`) & Portable `.zip` *(unsigned)* | ID-keyed local `.md` vault, Save (`Ctrl+S`) + Auto-Save toggle, silent scope-matched background auto-updates (`HKLM`/`HKCU`), opt-out `.md`/`.markdown` associations, PKCE + Drive auto-sync | [Windows Setup (.exe) & Portable (.zip)](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
-| **Linux (x64)** | Self-Extracting GUI Wizard (`InkMD-v1.0.5-Linux-x64-Setup.run`), `.AppImage`, `.deb`, `.tar.gz` | ID-keyed local `.md` vault, atomic AppImage/user-install background auto-updates (`.deb` shows passive package-manager notice), XDG `.desktop` + MIME, PKCE + Drive auto-sync | [Linux Setup (.run / AppImage / deb)](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
-| **Android (Samsung Galaxy Store)** | Store-safe APK (`InkMD-v1.0.5-Android-Samsung-Universal.apk`, `play` flavor) | Scoped offline vault, `ACTION_VIEW` `.md`/`.markdown` intent opening, native `google_sign_in`, **no** `REQUEST_INSTALL_PACKAGES` or self-updater code (Samsung Galaxy Store compliant) | [Android Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
+| **Windows (x64)** | Inno Setup 6 GUI Wizard (`InkMD-v1.0.5-Windows-x64-Setup.exe`) & Portable `.zip` *(unsigned)* | ID-keyed local `.md` vault, Save (`Ctrl+S`) + Auto-Save toggle, silent scope-matched background auto-updates (`HKLM`/`HKCU`), opt-out `.md`/`.markdown` associations, PKCE + Drive auto-sync | [GitHub](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) · [itch.io](https://crystalstudiolabs.itch.io/inkmd) |
+| **Linux (x64)** | Self-Extracting GUI Wizard (`InkMD-v1.0.5-Linux-x64-Setup.run`), `.AppImage`, `.deb`, `.tar.gz` | ID-keyed local `.md` vault, atomic AppImage/user-install background auto-updates (`.deb` shows passive package-manager notice), XDG `.desktop` + MIME, PKCE + Drive auto-sync | [GitHub](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) · [itch.io](https://crystalstudiolabs.itch.io/inkmd) |
+| **Android (`play` flavor)** | Store-safe APK (`InkMD-v1.0.5-Android-Samsung-Universal.apk`) | Scoped offline vault, `ACTION_VIEW` `.md`/`.markdown` intent opening, native `google_sign_in`, **no** `REQUEST_INSTALL_PACKAGES` or self-updater code (store-compliant for **itch.io / Indus Appstore**) | [GitHub](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) · [itch.io](https://crystalstudiolabs.itch.io/inkmd) |
 | **Android (`direct` flavor)** | Universal + Split APKs (`InkMD-v1.0.5-Android-Direct-*.apk`) | Same core features plus isolated `src/direct/` `PackageInstaller` session updater verifying manifest signature & signing cert fingerprint before commit | [Android Direct APKs](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
 
 > [!NOTE]
