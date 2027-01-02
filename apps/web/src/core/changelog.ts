@@ -1,4 +1,4 @@
-export const INKMD_VERSION = '1.0.4';
+export const INKMD_VERSION = '1.0.5';
 
 export type ChangelogCategory = 'Added' | 'Changed' | 'Fixed' | 'Security';
 
@@ -18,12 +18,45 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.0.5',
+    date: '2027-01-02',
+    title: 'Conflict-Safe Push-Only Auto-Sync, Rename Guards & Legal Transparency',
+    summary:
+      'Hardens Google Drive sync with push-only background saves, mid-sync metadata protection, cross-device MD5 deduplication, duplicate rename alerts, quiet tiered notifications, and standalone Privacy, Terms, and DMCA pages.',
+    isLatest: true,
+    sections: [
+      {
+        category: 'Added',
+        items: [
+          'Added push-only vs two-way Google Drive sync modes so debounced background auto-save (2.5s) never pulls over an active editor tab.',
+          'Added pre-rename duplicate checks across both your local vault and Google Drive InkMD/ folder with a themed alert dialog (Change Name / Cancel / Open Existing) and automatic remote metadata rename for linked notes.',
+          'Added MD5 checksum verification and same-name upload race guards to deduplicate identical simultaneous edits and preserve divergent remote versions as timestamped conflict copies.',
+          'Added Service Worker background sync event hook (inkmd-drive-sync) broadcasting SYNC_PENDING to open tabs with graceful online/focus fallback.',
+          'Added plain-text Privacy Policy, Terms of Service, and DMCA links in the app footer, About InkMD, and Google Drive Sync modal.',
+        ],
+      },
+      {
+        category: 'Changed',
+        items: [
+          'Switched Google Drive notifications to quiet smart tiers: routine background pushes and offline edits update only the header pill, pulls show one compact 3s toast, conflicts include an Open Copy action, and expired sessions offer a Reconnect action.',
+          'Extended auto-sync debounce to 2.5s and kept the header Drive pill in Pending state whenever edits occur during an in-flight sync.',
+        ],
+      },
+      {
+        category: 'Fixed',
+        items: [
+          'Fixed mergeSyncResults so edits typed mid-sync never overwrite syncedHash or lastSyncedAt with un-uploaded snapshot metadata and always re-queue pendingDriveSync.',
+          'Fixed mergeSyncResults so push-only partial syncs retain untouched local notes instead of dropping them.',
+        ],
+      },
+    ],
+  },
+  {
     version: '1.0.4',
     date: '2027-01-01',
     title: '9 Themes, Instant Drive Auto-Sync, Renderer Parity & Vault Hardening',
     summary:
       'Aligns Web with v1.0.4 across platforms, expands to 9 WCAG-accessible Light & Dark themes with Follow System mode, adds instant debounced Google Drive auto-sync with UTF-8 SHA-256 hashing and offline queueing, upgrades Markdown rendering parity, and hardens vault state & editor undo isolation.',
-    isLatest: true,
     sections: [
       {
         category: 'Added',

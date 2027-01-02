@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SettingsModal } from '../src/features/settings/SettingsModal';
 import { AboutModal } from '../src/features/about/AboutModal';
+import { DriveConnectModal } from '../src/features/sync/DriveConnectModal';
 import { LIGHT_THEMES } from '../src/core/theme';
 
 describe('SettingsModal and AboutModal separation', () => {
@@ -43,6 +44,7 @@ describe('SettingsModal and AboutModal separation', () => {
     const changelogHtml = renderToStaticMarkup(
       <SettingsModal {...baseSettingsProps} initialTab="changelog" />
     );
+    expect(changelogHtml).toContain('v1.0.5');
     expect(changelogHtml).toContain('v1.0.4');
     expect(changelogHtml).toContain('v1.0.2');
     expect(changelogHtml).toContain('v1.0.1');
@@ -50,13 +52,13 @@ describe('SettingsModal and AboutModal separation', () => {
     expect(changelogHtml).not.toContain('Check for Updates');
   });
 
-  it('renders dedicated AboutModal with v1.0.4 hero, Crystal Studio Labs, privacy breakdown, drive.file, and static links', () => {
+  it('renders dedicated AboutModal with v1.0.5 hero, Crystal Studio Labs, privacy breakdown, drive.file, static links, and legal links', () => {
     const html = renderToStaticMarkup(
       <AboutModal isOpen={true} docCount={3} onClose={() => {}} />
     );
 
     expect(html).toContain('About InkMD');
-    expect(html).toContain('v1.0.4');
+    expect(html).toContain('v1.0.5');
     expect(html).toContain('Crystal Studio Labs');
     expect(html).toContain('IndexedDB');
     expect(html).toContain('drive.file');
@@ -64,6 +66,27 @@ describe('SettingsModal and AboutModal separation', () => {
     expect(html).toContain('https://github.com/Crystal-Studio-Labs/InkMD');
     expect(html).toContain('PolyForm Noncommercial 1.0.0');
     expect(html).toContain('Security Policy');
+    expect(html).toContain('href="/privacy"');
+    expect(html).toContain('href="/terms"');
+    expect(html).toContain('href="/dmca"');
     expect(html).not.toContain('Check for Updates');
+  });
+
+  it('renders plain-text legal links inside DriveConnectModal without external scripts', () => {
+    const html = renderToStaticMarkup(
+      <DriveConnectModal
+        isOpen={true}
+        connected={false}
+        syncStatus="idle"
+        hasClientId={true}
+        onClose={() => {}}
+        onSync={() => {}}
+        onDisconnect={() => {}}
+      />
+    );
+    expect(html).toContain('href="/privacy"');
+    expect(html).toContain('href="/terms"');
+    expect(html).toContain('href="/dmca"');
+    expect(html).not.toContain('<script');
   });
 });
