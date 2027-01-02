@@ -55,10 +55,11 @@ Built by **[Crystal Studio Labs](https://github.com/Crystal-Studio-Labs)** with 
 
 <p align="left">
   <a href="https://github.com/Crystal-Studio-Labs/InkMD/releases/latest">
-    <img src="https://img.shields.io/badge/GET_IT_ON-GitHub_Releases-181717?style=for-the-badge&logo=github&logoColor=white" alt="Get it on GitHub Releases" />
+    <img src="assets/badges/get-it-on-github.svg" alt="Get it on GitHub" height="62" />
   </a>
+  &nbsp;&nbsp;
   <a href="https://crystalstudiolabs.itch.io/inkmd">
-    <img src="https://img.shields.io/badge/AVAILABLE_ON-itch.io-FA5C5C?style=for-the-badge&logo=itch.io&logoColor=white" alt="Available on itch.io" />
+    <img src="assets/badges/available-on-itchio.svg" alt="Available on itch.io" height="62" />
   </a>
 </p>
 
