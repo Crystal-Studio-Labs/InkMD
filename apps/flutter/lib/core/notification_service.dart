@@ -207,6 +207,8 @@ class NotificationService extends ChangeNotifier {
     String? actionLabel,
     VoidCallback? onAction,
     Duration duration = const Duration(milliseconds: 3500),
+    bool allowOsAlert = true,
+    bool forceOsAlert = false,
   }) {
     return push(
       category: NotificationCategory.driveSync,
@@ -216,6 +218,76 @@ class NotificationService extends ChangeNotifier {
       actionLabel: actionLabel,
       onAction: onAction,
       duration: duration,
+      allowOsAlert: allowOsAlert,
+      forceOsAlert: forceOsAlert,
+    );
+  }
+
+  /// Quiet/smart toast for pulled remote updates (never shown on routine push).
+  InkNotification? notifyPulledNotes({
+    required int count,
+    Duration duration = const Duration(seconds: 3),
+  }) {
+    if (count <= 0) return null;
+    final label = count == 1 ? '1 note' : '$count notes';
+    return notifyDrive(
+      title: 'Google Drive',
+      message: 'Synced $label from Drive',
+      severity: NotificationSeverity.success,
+      duration: duration,
+      allowOsAlert: false,
+    );
+  }
+
+  /// Warning toast emitted when a remote conflict copy is saved locally.
+  InkNotification? notifyConflictCopy({
+    required String message,
+    int count = 1,
+    VoidCallback? onOpenCopy,
+    Duration duration = const Duration(seconds: 6),
+  }) {
+    return notifyDrive(
+      title: count > 1 ? '$count Conflict Copies Saved' : 'Conflict Copy Saved',
+      message: message,
+      severity: NotificationSeverity.warning,
+      actionLabel: onOpenCopy != null ? 'Open Copy' : null,
+      onAction: onOpenCopy,
+      duration: duration,
+      allowOsAlert: true,
+    );
+  }
+
+  /// Error toast emitted when Google Drive OAuth credentials expire or revoke.
+  InkNotification? notifyAuthExpired({
+    String message = 'Reconnect Google Drive to resume syncing your notes.',
+    VoidCallback? onReconnect,
+    Duration duration = const Duration(seconds: 8),
+  }) {
+    return notifyDrive(
+      title: 'Drive Session Expired',
+      message: message,
+      severity: NotificationSeverity.error,
+      actionLabel: 'Reconnect',
+      onAction: onReconnect,
+      duration: duration,
+      allowOsAlert: true,
+    );
+  }
+
+  /// Passive update-ready notification with optional `Restart` action.
+  InkNotification? notifyUpdateReady({
+    required String version,
+    VoidCallback? onRestart,
+    Duration duration = const Duration(seconds: 6),
+  }) {
+    return notifyUpdate(
+      title: 'Update Ready',
+      message: 'v$version ready — Restart to apply',
+      severity: NotificationSeverity.info,
+      actionLabel: onRestart != null ? 'Restart' : null,
+      onAction: onRestart,
+      duration: duration,
+      allowOsAlert: true,
     );
   }
 
@@ -226,6 +298,8 @@ class NotificationService extends ChangeNotifier {
     String? actionLabel,
     VoidCallback? onAction,
     Duration duration = const Duration(milliseconds: 4000),
+    bool allowOsAlert = true,
+    bool forceOsAlert = false,
   }) {
     return push(
       category: NotificationCategory.appUpdate,
@@ -235,6 +309,8 @@ class NotificationService extends ChangeNotifier {
       actionLabel: actionLabel,
       onAction: onAction,
       duration: duration,
+      allowOsAlert: allowOsAlert,
+      forceOsAlert: forceOsAlert,
     );
   }
 
