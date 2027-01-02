@@ -7,7 +7,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_ID="com.crystal.studio.labs.inkmd"
 APP_NAME="InkMD"
-VERSION="1.0.4"
+VERSION="1.0.5"
 
 MODE=""
 UNINSTALL=0

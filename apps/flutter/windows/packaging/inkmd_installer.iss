@@ -5,7 +5,7 @@
 ; (Azure Trusted Signing / signtool) can be added in release CI later.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.4"
+  #define MyAppVersion "1.0.5"
 #endif
 
 #ifndef MySourceDir

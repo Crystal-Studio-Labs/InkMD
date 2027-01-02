@@ -36,13 +36,54 @@ class ChangelogEntry {
 class ChangelogData {
   static const List<ChangelogEntry> entries = [
     ChangelogEntry(
+      version: 'v1.0.5',
+      date: '2027-01-02',
+      title:
+          'Safe Push-Only Drive Sync, Rename Guard, Desktop-Native Modals & Play Readiness',
+      summary:
+          'Hardened Google Drive sync with targeted push-only saves and 3-way live-buffer conflict protection, added duplicate filename alerts across local and Drive vaults, upgraded Settings/About/Welcome to desktop-native modal layouts, introduced quiet tiered notifications, added a lightweight background sync worker and contextual permission prompts, and completed legal/store readiness.',
+      isLatest: true,
+      items: [
+        ChangelogItem(
+          type: ChangelogChangeType.fix,
+          text:
+              'Switched save-triggered Google Drive auto-sync to debounced push-only passes (~2.5s) and added 3-way live-buffer merging so mid-sync typing is never overwritten and pending edits remain queued.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.security,
+          text:
+              'Added pre-upload collision and race guards for new and updated Drive files: identical MD5 notes link cleanly without duplicates, while divergent edits preserve local work and save remote versions as conflict copies.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.feature,
+          text:
+              'Added rename duplicate checks across both the local vault and Google Drive with a custom alert dialog offering Change Name, Open Existing (for local matches), and Cancel.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.improvement,
+          text:
+              'Upgraded Settings, About InkMD, and the Welcome Setup Wizard to centered desktop-native modals and framed cards on wide screens (>= 720px) with ESC/X close controls while keeping mobile layouts untouched.',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.improvement,
+          text:
+              'Introduced quiet tiered notifications (header pill for routine pushes, compact toast for pulled notes, actionable warning for conflict copies, and Reconnect prompt for expired sessions).',
+        ),
+        ChangelogItem(
+          type: ChangelogChangeType.feature,
+          text:
+              'Added a lightweight BackgroundSyncWorker (15-minute desktop pull timer with Android bridge), Play-compliant contextual permission controls for notifications and battery optimization, and plain-text legal links for store readiness.',
+        ),
+      ],
+    ),
+    ChangelogEntry(
       version: 'v1.0.4',
       date: '2026-12-17',
       title:
           '9 Studio Themes, Rendering Overhaul, Signed Auto-Updates & Persistent Drive Sync',
       summary:
           'Expanded to 9 studio palettes with Follow System, overhauled Markdown rendering with pure-Dart Mermaid and callouts, switched to zero-button Ed25519-signed auto-updates, added ID-keyed local vault storage with UTF-8 SHA-256 hashing, persistent Google Drive auto-sync, unified notifications, and a lightweight tester/analyzer suite.',
-      isLatest: true,
+      isLatest: false,
       items: [
         ChangelogItem(
           type: ChangelogChangeType.feature,
