@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inkmd_flutter/app/inkmd_app.dart';
 import 'package:inkmd_flutter/core/app_info.dart';
@@ -10,15 +12,72 @@ import 'package:inkmd_flutter/features/about/about_screen.dart';
 import 'package:inkmd_flutter/features/onboarding/splash_screen.dart';
 import 'package:inkmd_flutter/features/onboarding/welcome_tutorial.dart';
 import 'package:inkmd_flutter/features/settings/settings_screen.dart';
+import 'package:inkmd_flutter/features/sync/google_drive_sync.dart';
+import 'package:inkmd_flutter/features/vault/ink_document.dart';
 import 'package:inkmd_flutter/features/vault/local_vault_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class _ControlledDriveService extends GoogleDriveSyncService {
+  Completer<SyncResult?>? nextSyncCompleter;
+  SyncMode? lastSyncMode;
+  int syncCallCount = 0;
+  String? existingRemoteName;
+  final List<(String, String)> renamedRemoteFiles = [];
+
+  @override
+  bool get isConnected => true;
+
+  @override
+  String? get connectedEmail => 'crystal@inkmd.test';
+
+  @override
+  Future<bool> restoreSessionSilently() async => true;
+
+  @override
+  Future<SyncResult?> runTwoWaySyncWithAutoRefresh(
+    List<InkDocument> localDocs, {
+    SyncMode mode = SyncMode.twoWay,
+    Set<String>? targetDocIds,
+  }) async {
+    syncCallCount++;
+    lastSyncMode = mode;
+    final completer = nextSyncCompleter;
+    if (completer != null) {
+      nextSyncCompleter = null;
+      return completer.future;
+    }
+    return SyncResult(
+      documents: localDocs,
+      pushed: 0,
+      pulled: 0,
+      conflicts: 0,
+      failed: 0,
+      summary: 'Up to date',
+      mode: mode,
+      syncedAt: DateTime.now().toUtc(),
+    );
+  }
+
+  @override
+  Future<String?> checkRemoteNameExists(
+    String title, {
+    String? excludeDriveFileId,
+  }) async =>
+      existingRemoteName;
+
+  @override
+  Future<bool> renameRemoteFile(String driveFileId, String newTitle) async {
+    renamedRemoteFiles.add((driveFileId, newTitle));
+    return true;
+  }
+}
+
 void main() {
   test(
-      'InkMdThemes ships 9 themes (4 light + 5 dark), resolves Follow System, migrates sepia, and ships v1.0.4 changelog',
+      'InkMdThemes ships 9 themes (4 light + 5 dark), resolves Follow System, migrates sepia, and ships v1.0.5 changelog',
       () {
-    expect(InkAppInfo.version, '1.0.4');
-    expect(InkAppInfo.buildNumber, 5);
+    expect(InkAppInfo.version, '1.0.5');
+    expect(InkAppInfo.buildNumber, 6);
 
     expect(InkMdThemes.defaultTheme, InkColorTheme.paperLight);
     expect(InkMdThemes.all, hasLength(9));
@@ -104,8 +163,10 @@ void main() {
 
     expect(
       ChangelogData.entries.map((e) => e.version).toList(),
-      equals(['v1.0.4', 'v1.0.3', 'v1.0.2', 'v1.0.1', 'v1.0.0']),
+      equals(['v1.0.5', 'v1.0.4', 'v1.0.3', 'v1.0.2', 'v1.0.1', 'v1.0.0']),
     );
+    expect(ChangelogData.entries.first.isLatest, isTrue);
+    expect(ChangelogData.entries[1].isLatest, isFalse);
     for (final entry in ChangelogData.entries) {
       expect(entry.items, isNotEmpty);
     }
@@ -282,30 +343,43 @@ void main() {
     // Changelog section
     await tester.tap(find.text('Changelog'));
     await tester.pumpAndSettle();
+    expect(find.text('v1.0.5'), findsOneWidget);
     expect(find.text('v1.0.4'), findsOneWidget);
     expect(find.text('v1.0.3'), findsOneWidget);
     expect(find.text('v1.0.2'), findsOneWidget);
 
-    // Navigate back and open AboutScreen
-    await tester.tap(find.byType(BackButton));
+    // Desktop Settings opens as a centered modal (ESC chip + close X, no BackButton)
+    expect(find.byType(BackButton), findsNothing);
+    expect(find.text('ESC'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsNothing);
 
     await tester.tap(find.byTooltip('About InkMD'));
     await tester.pumpAndSettle();
 
     expect(find.byType(AboutScreen), findsOneWidget);
+    expect(find.byType(BackButton), findsNothing);
+    expect(find.text('ESC'), findsOneWidget);
     expect(find.text('v${InkAppInfo.version}'), findsOneWidget);
     expect(find.text('Build ${InkAppInfo.buildNumber}'), findsOneWidget);
-    expect(find.text('Developed By Crystal Studio Labs'), findsOneWidget);
+    expect(
+      find.textContaining('Developed By Crystal Studio Labs'),
+      findsOneWidget,
+    );
     expect(find.text('Auto-updates enabled'), findsOneWidget);
     expect(find.text('Check Updates'), findsNothing);
     expect(find.text('Check Now'), findsNothing);
     expect(find.text('Replay Welcome Intro'), findsOneWidget);
 
+    final aboutScrollable = find.descendant(
+      of: find.byType(AboutScreen),
+      matching: find.byType(Scrollable),
+    );
     await tester.scrollUntilVisible(
       find.text('PRIVACY & SECURITY ARCHITECTURE'),
       250,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: aboutScrollable.first,
     );
     await tester.pumpAndSettle();
     expect(find.text('PRIVACY & SECURITY ARCHITECTURE'), findsOneWidget);
@@ -313,7 +387,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Security Policy'),
       250,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: aboutScrollable.first,
     );
     await tester.pumpAndSettle();
     expect(find.text('Web App'), findsOneWidget);
@@ -325,7 +399,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Replay Welcome Intro'),
       -250,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: aboutScrollable.first,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Replay Welcome Intro'));
@@ -451,5 +525,188 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Unsaved'), findsNothing);
     expect(find.textContaining('Saved manual-save-draft.md'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Mid-sync typing safety keeps A + B in active editor during in-flight pushOnly sync and stays pending',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({'inkmd_onboarding_done': true});
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final fakeDrive = _ControlledDriveService();
+    await tester.pumpWidget(
+      InkMdApp(
+        skipSplash: true,
+        vaultService: const LocalVaultService(enableDiskIo: false),
+        driveService: fakeDrive,
+        enableUpdateCheck: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Disable Auto-Save so typing "B" mid-sync doesn't race disk save timing;
+    // then manually save "A" to start a targeted pushOnly sync.
+    await tester.tap(find.text('Auto-Save: On'));
+    await tester.pumpAndSettle();
+
+    final editorField = find.byWidgetPredicate(
+      (w) => w is TextField && w.maxLines == null,
+    );
+    // Give the note a title so Ctrl+S saves directly without smart-save dialog
+    final titleField = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.suffixText == '.md',
+    );
+    await tester.enterText(titleField, 'alpha');
+    await tester.enterText(editorField, 'A');
+    await tester.pump();
+
+    final pushCompleter = Completer<SyncResult?>();
+    fakeDrive.nextSyncCompleter = pushCompleter;
+
+    await tester.tap(find.byTooltip('Save Note (Ctrl+S)'));
+    await tester.pump();
+    // Advance past 2.5s DriveSyncQueue debounce so pushOnly sync is in-flight
+    await tester.pump(const Duration(milliseconds: 2600));
+    expect(fakeDrive.lastSyncMode, SyncMode.pushOnly);
+    expect(find.text('Syncing'), findsOneWidget);
+
+    // While pushOnly for "A" is in-flight, type "A + B" and save locally
+    await tester.enterText(editorField, 'A + B');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Save Note (Ctrl+S)'));
+    await tester.pump();
+
+    // Resolve the stale in-flight pushOnly sync with content "A"
+    // (even marking pulledDocIds to prove UI still refuses to overwrite buffer)
+    pushCompleter.complete(
+      SyncResult(
+        documents: [
+          InkDocument(
+            id: 'doc-initial',
+            title: 'alpha',
+            content: 'A',
+            createdAt: DateTime.utc(2027, 1, 2),
+            updatedAt: DateTime.utc(2027, 1, 2),
+            driveFileId: 'drive-alpha-1',
+            syncedHash: InkDocument.computeContentHash('A'),
+            lastSyncedAt: DateTime.utc(2027, 1, 2),
+          ),
+        ],
+        pushed: 1,
+        pulled: 0,
+        conflicts: 0,
+        failed: 0,
+        summary: 'Pushed 1 note',
+        pulledDocIds: const {'doc-initial'},
+        mode: SyncMode.pushOnly,
+        syncedAt: DateTime.utc(2027, 1, 2),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final currentEditor = tester.widget<TextField>(editorField);
+    expect(currentEditor.controller!.text, 'A + B');
+    expect(find.text('Pending'), findsOneWidget);
+
+    // Let follow-up debounce flush cleanly before teardown
+    await tester.pump(const Duration(milliseconds: 2600));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+      'Rename duplicate check blocks renaming a.md to existing b.md with custom alert dialog',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({'inkmd_onboarding_done': true});
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      const InkMdApp(
+        skipSplash: true,
+        vaultService: LocalVaultService(enableDiskIo: false),
+        enableUpdateCheck: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Create second note (vault now has 2 notes)
+    await tester.tap(find.byTooltip('New Note'));
+    await tester.pumpAndSettle();
+
+    // Rename first note to "b"
+    await tester.tap(find.byTooltip('Rename').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'b');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('b.md'), findsWidgets);
+
+    // Attempt to rename the second note to "B" (case-insensitive collision with b.md)
+    await tester.tap(find.byTooltip('Rename').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'B');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Name Already Exists'), findsOneWidget);
+    expect(
+      find.textContaining('already exists in your local vault'),
+      findsOneWidget,
+    );
+    expect(find.text('Change Name'), findsOneWidget);
+    expect(find.text('Open Existing'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+
+    // Cancel keeps original note intact
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Name Already Exists'), findsNothing);
+    expect(find.text('b.md'), findsWidgets);
+    expect(find.text('untitled.md'), findsWidgets);
+  });
+
+  testWidgets(
+      'Mobile viewport (<720px) pushes full-screen Scaffold for Settings and About',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({'inkmd_onboarding_done': true});
+    tester.view.physicalSize = const Size(420, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      const InkMdApp(
+        skipSplash: true,
+        vaultService: LocalVaultService(enableDiskIo: false),
+        enableUpdateCheck: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Open mobile overflow menu -> Settings
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.byType(BackButton), findsOneWidget);
+    expect(find.text('ESC'), findsNothing);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+
+    // Open mobile overflow menu -> About InkMD
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('About InkMD'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AboutScreen), findsOneWidget);
+    expect(find.byType(BackButton), findsOneWidget);
+    expect(find.text('ESC'), findsNothing);
   });
 }
