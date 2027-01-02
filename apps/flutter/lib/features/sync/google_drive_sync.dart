@@ -15,6 +15,7 @@ import 'secure_token_store.dart';
 import 'sync_reconciler.dart';
 
 export '../../core/filename_utils.dart';
+export 'sync_reconciler.dart' show SyncMode;
 
 String escapeDriveQueryValue(String value) {
   return value.replaceAll('\\', '\\\\').replaceAll("'", "\\'");
@@ -22,6 +23,22 @@ String escapeDriveQueryValue(String value) {
 
 /// Backwards-compatible wrapper delegating to [sanitizeFilename].
 String sanitizeDriveFilename(String name) => sanitizeFilename(name);
+
+/// Returns `true` when [error] indicates an expired or revoked Drive OAuth session.
+bool isDriveAuthExpiredError(Object? error) {
+  if (error == null) return false;
+  if (error is drive.DetailedApiRequestError && error.status == 401) {
+    return true;
+  }
+  final lower = error.toString().toLowerCase();
+  return lower.contains('invalid_grant') ||
+      lower.contains('token expired') ||
+      lower.contains('unauthenticated') ||
+      lower.contains('invalid credentials') ||
+      lower.contains('auth expired') ||
+      lower.contains('session expired') ||
+      lower.contains('(401)');
+}
 
 class _BearerAuthClient extends http.BaseClient {
   final Map<String, String> _headers;
@@ -57,6 +74,11 @@ class SyncResult {
   final int failed;
   final DateTime syncedAt;
   final List<String> errors;
+  final Set<String> pulledDocIds;
+  final Set<String> purgedTombstoneIds;
+  final List<InkDocument> conflictCopies;
+  final String? conflictCopyId;
+  final SyncMode mode;
 
   const SyncResult({
     required this.documents,
@@ -68,6 +90,11 @@ class SyncResult {
     this.failed = 0,
     required this.syncedAt,
     this.errors = const [],
+    this.pulledDocIds = const <String>{},
+    this.purgedTombstoneIds = const <String>{},
+    this.conflictCopies = const <InkDocument>[],
+    this.conflictCopyId,
+    this.mode = SyncMode.twoWay,
   });
 }
 
@@ -647,7 +674,7 @@ class GoogleDriveSyncService {
     }
   }
 
-  Future<String> _ensureFolder(drive.DriveApi api) async {
+  Future<String?> _findFolderId(drive.DriveApi api) async {
     final escapedFolder = escapeDriveQueryValue(_folderName);
     final list = await api.files.list(
       q: "name='$escapedFolder' and mimeType='application/vnd.google-apps.folder' and trashed=false",
@@ -656,8 +683,14 @@ class GoogleDriveSyncService {
       pageSize: 10,
     );
     if (list.files != null && list.files!.isNotEmpty) {
-      return list.files!.first.id!;
+      return list.files!.first.id;
     }
+    return null;
+  }
+
+  Future<String> _ensureFolder(drive.DriveApi api) async {
+    final existing = await _findFolderId(api);
+    if (existing != null) return existing;
     final folder = drive.File()
       ..name = _folderName
       ..mimeType = 'application/vnd.google-apps.folder';
@@ -697,6 +730,29 @@ class GoogleDriveSyncService {
     } while (pageToken != null && pageToken.isNotEmpty);
 
     return all;
+  }
+
+  Future<DriveFileMeta?> _fetchSingleFileMeta(
+    drive.DriveApi api,
+    String fileId,
+  ) async {
+    try {
+      final f = await api.files.get(
+        fileId,
+        $fields: 'id, name, modifiedTime, md5Checksum, trashed',
+      ) as drive.File;
+      if (f.id == null || f.name == null) return null;
+      return DriveFileMeta(
+        id: f.id!,
+        name: f.name!,
+        modifiedTime: f.modifiedTime ?? DateTime.now().toUtc(),
+        md5Checksum: f.md5Checksum,
+        trashed: f.trashed ?? false,
+      );
+    } on drive.DetailedApiRequestError catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
   }
 
   Future<String> _downloadContent(drive.DriveApi api, String fileId) async {
@@ -773,21 +829,152 @@ class GoogleDriveSyncService {
     return '${base.replaceAll(':', '-')}Z';
   }
 
-  /// Authenticates (silently refreshing on HTTP 401 once), executes two-way sync,
+  DriveFileMeta? _matchActiveRemoteByBase(
+    List<DriveFileMeta> remoteFiles,
+    String title, {
+    String? excludeId,
+  }) {
+    final targetBase = normalizeSyncBaseName(title);
+    for (final r in remoteFiles) {
+      if (r.trashed) continue;
+      if (excludeId != null && r.id == excludeId) continue;
+      if (hasSupportedMarkdownExtension(r.name) &&
+          normalizeSyncBaseName(r.name) == targetBase) {
+        return r;
+      }
+    }
+    return null;
+  }
+
+  /// Checks whether another active `.md`/Markdown file with the same normalized
+  /// basename already exists inside `InkMD/` on Google Drive.
+  ///
+  /// Returns the conflicting remote filename if found, or `null` when the name
+  /// is available, offline, or Drive cannot be reached.
+  Future<String?> checkRemoteNameExists(
+    String title, {
+    String? excludeDriveFileId,
+  }) async {
+    if (!isConnected) return null;
+    try {
+      var api = await authenticate();
+      if (api == null) return null;
+
+      try {
+        return await _checkRemoteNameExistsWithApi(
+          api,
+          title,
+          excludeDriveFileId: excludeDriveFileId,
+        );
+      } on drive.DetailedApiRequestError catch (e) {
+        if (e.status != 401) rethrow;
+        api = await authenticate(forceRefresh: true);
+        if (api == null) return null;
+        return await _checkRemoteNameExistsWithApi(
+          api,
+          title,
+          excludeDriveFileId: excludeDriveFileId,
+        );
+      }
+    } catch (_) {
+      return null;
+    } finally {
+      closeActiveClient();
+    }
+  }
+
+  Future<String?> _checkRemoteNameExistsWithApi(
+    drive.DriveApi api,
+    String title, {
+    String? excludeDriveFileId,
+  }) async {
+    final folderId = await _findFolderId(api);
+    if (folderId == null) return null;
+    final remoteFiles = await _listRemoteFiles(api, folderId);
+    final match = _matchActiveRemoteByBase(
+      remoteFiles,
+      title,
+      excludeId: excludeDriveFileId,
+    );
+    return match?.name;
+  }
+
+  /// Updates the remote filename metadata for a linked Google Drive file,
+  /// preserving its existing supported Markdown extension unless [newTitle]
+  /// specifies one.
+  Future<bool> renameRemoteFile(String driveFileId, String newTitle) async {
+    if (driveFileId.trim().isEmpty || !isConnected) return false;
+    try {
+      var api = await authenticate();
+      if (api == null) return false;
+
+      try {
+        return await _renameRemoteFileWithApi(api, driveFileId, newTitle);
+      } on drive.DetailedApiRequestError catch (e) {
+        if (e.status != 401) rethrow;
+        api = await authenticate(forceRefresh: true);
+        if (api == null) return false;
+        return await _renameRemoteFileWithApi(api, driveFileId, newTitle);
+      }
+    } catch (e) {
+      _lastError = e.toString().replaceFirst('Bad state: ', '');
+      return false;
+    } finally {
+      closeActiveClient();
+    }
+  }
+
+  Future<bool> _renameRemoteFileWithApi(
+    drive.DriveApi api,
+    String driveFileId,
+    String newTitle,
+  ) async {
+    final current = await _fetchSingleFileMeta(api, driveFileId);
+    if (current == null || current.trashed) return false;
+    final ext = extractMarkdownExtension(newTitle) ??
+        extractMarkdownExtension(current.name) ??
+        '.md';
+    final safeBase = sanitizeFilename(
+      newTitle,
+      fallback: 'untitled',
+      stripAnyMarkdownExtension: true,
+    );
+    final safeName = '$safeBase$ext';
+    await api.files.update(
+      drive.File()..name = safeName,
+      driveFileId,
+      $fields: 'id, name',
+    );
+    return true;
+  }
+
+  /// Authenticates (silently refreshing on HTTP 401 once), executes sync,
   /// and always releases the temporary HTTP client afterward.
   Future<SyncResult?> runTwoWaySyncWithAutoRefresh(
-    List<InkDocument> localDocs,
-  ) async {
+    List<InkDocument> localDocs, {
+    SyncMode mode = SyncMode.twoWay,
+    Set<String>? targetDocIds,
+  }) async {
     var api = await authenticate();
     if (api == null) return null;
 
     try {
-      return await runTwoWaySync(api, localDocs);
+      return await runTwoWaySync(
+        api,
+        localDocs,
+        mode: mode,
+        targetDocIds: targetDocIds,
+      );
     } on drive.DetailedApiRequestError catch (e) {
       if (e.status != 401) rethrow;
       api = await authenticate(forceRefresh: true);
       if (api == null) return null;
-      return await runTwoWaySync(api, localDocs);
+      return await runTwoWaySync(
+        api,
+        localDocs,
+        mode: mode,
+        targetDocIds: targetDocIds,
+      );
     } finally {
       closeActiveClient();
     }
@@ -795,16 +982,80 @@ class GoogleDriveSyncService {
 
   Future<SyncResult> runTwoWaySync(
     drive.DriveApi api,
-    List<InkDocument> localDocs,
-  ) async {
+    List<InkDocument> localDocs, {
+    SyncMode mode = SyncMode.twoWay,
+    Set<String>? targetDocIds,
+  }) async {
     _lastError = null;
     try {
       await _fetchEmailIfNeeded(api);
-      final folderId = await _ensureFolder(api);
-      final remoteFiles = await _listRemoteFiles(api, folderId);
-      final ops = reconcileDocuments(localDocs, remoteFiles);
+
+      List<DriveFileMeta> remoteFiles;
+      final freshlyFetchedIds = <String>{};
+      var hasFullFolderList = false;
+      String? folderId;
+
+      if (mode == SyncMode.pushOnly) {
+        final candidates = localDocs.where((local) {
+          if (targetDocIds != null && !targetDocIds.contains(local.id)) {
+            return false;
+          }
+          return isDocumentLocallyDirty(local);
+        }).toList();
+
+        if (candidates.isEmpty) {
+          final syncedAt = _lastSyncedAt ?? DateTime.now().toUtc();
+          final summary = 'Synced: 0 pushed, 0 pulled, 0 conflicts';
+          _lastStatus = summary;
+          return SyncResult(
+            documents: const [],
+            summary: summary,
+            syncedAt: syncedAt,
+            mode: mode,
+          );
+        }
+
+        final allHaveDriveId = candidates.every(
+          (doc) => doc.driveFileId != null && doc.driveFileId!.isNotEmpty,
+        );
+
+        if (allHaveDriveId) {
+          remoteFiles = <DriveFileMeta>[];
+          for (final doc in candidates) {
+            final meta = await _fetchSingleFileMeta(api, doc.driveFileId!);
+            if (meta != null) {
+              remoteFiles.add(meta);
+              freshlyFetchedIds.add(meta.id);
+            }
+          }
+        } else {
+          folderId = await _ensureFolder(api);
+          remoteFiles = await _listRemoteFiles(api, folderId);
+          hasFullFolderList = true;
+        }
+      } else {
+        folderId = await _ensureFolder(api);
+        remoteFiles = await _listRemoteFiles(api, folderId);
+        hasFullFolderList = true;
+      }
+
+      Future<String> requireFolderId() async {
+        folderId ??= await _ensureFolder(api);
+        return folderId!;
+      }
+
+      final ops = reconcileDocuments(
+        localDocs,
+        remoteFiles,
+        mode: mode,
+        targetDocIds: targetDocIds,
+      );
 
       final resultDocs = <InkDocument>[];
+      final pulledDocIds = <String>{};
+      final purgedTombstoneIds = <String>{};
+      final conflictCopies = <InkDocument>[];
+      String? firstConflictCopyId;
       final errors = <String>[];
       var pushed = 0;
       var pulled = 0;
@@ -812,36 +1063,146 @@ class GoogleDriveSyncService {
       var conflicts = 0;
       var failed = 0;
 
+      Future<void> handleConflictKeepBoth(
+        InkDocument local,
+        DriveFileMeta remote,
+      ) async {
+        final snapshotHash = InkDocument.computeContentHash(local.content);
+        final remoteContent = await _downloadContent(api, remote.id);
+        final remoteHash = InkDocument.computeContentHash(remoteContent);
+
+        // If MD5 was absent during metadata check but actual content matches,
+        // link cleanly without duplicating or clobbering.
+        if (remoteHash == snapshotHash) {
+          resultDocs.add(local.copyWith(
+            driveFileId: remote.id,
+            lastSyncedAt: remote.modifiedTime,
+            syncedHash: snapshotHash,
+            pendingDriveSync: false,
+          ));
+          return;
+        }
+
+        final nowUtc = DateTime.now().toUtc();
+        final stamp = _formatConflictTimestamp(nowUtc);
+        final baseTitle = sanitizeFilename(
+          local.title,
+          fallback: 'untitled',
+          stripAnyMarkdownExtension: true,
+        );
+        final conflictDoc = InkDocument(
+          id: 'conflict-${nowUtc.microsecondsSinceEpoch}-$conflicts',
+          title: '$baseTitle (conflict $stamp)',
+          content: remoteContent,
+          createdAt: nowUtc,
+          updatedAt: nowUtc,
+          pendingDriveSync: true,
+        );
+        resultDocs.add(conflictDoc);
+        conflictCopies.add(conflictDoc);
+        firstConflictCopyId ??= conflictDoc.id;
+
+        final fid = await requireFolderId();
+        final meta = await _uploadFile(
+          api,
+          fid,
+          local.title,
+          local.content,
+          existingId: remote.id,
+          existingName: remote.name,
+        );
+        resultDocs.add(local.copyWith(
+          driveFileId: meta.id,
+          lastSyncedAt: meta.modifiedTime ?? nowUtc,
+          syncedHash: snapshotHash,
+          pendingDriveSync: false,
+        ));
+        conflicts++;
+      }
+
       for (final op in ops) {
         try {
           switch (op.type) {
             case SyncOperationType.noop:
               if (op.localDoc != null) {
-                resultDocs.add(op.localDoc!.copyWith(pendingDriveSync: false));
+                final local = op.localDoc!;
+                final snapshotHash =
+                    InkDocument.computeContentHash(local.content);
+                resultDocs.add(local.copyWith(
+                  driveFileId: local.driveFileId ?? op.remoteFile?.id,
+                  lastSyncedAt:
+                      op.remoteFile?.modifiedTime ?? local.lastSyncedAt,
+                  syncedHash: snapshotHash,
+                  pendingDriveSync: false,
+                ));
               }
               break;
 
             case SyncOperationType.purgeTombstone:
-              // Remote already gone or unlinked — omit tombstone to clean index
+              if (op.localDoc != null) {
+                purgedTombstoneIds.add(op.localDoc!.id);
+              }
               break;
 
             case SyncOperationType.deleteRemote:
               await _trashRemoteFile(api, op.remoteFile!.id);
+              if (op.localDoc != null) {
+                purgedTombstoneIds.add(op.localDoc!.id);
+              }
               deleted++;
               break;
 
             case SyncOperationType.uploadNew:
               final local = op.localDoc!;
+              final snapshotHash =
+                  InkDocument.computeContentHash(local.content);
+              final localMd5 = computeMd5Checksum(local.content);
+              final fid = await requireFolderId();
+
+              // Ensure we have full folder listing before creating a new file
+              // so same-name offline races across Phone + Desktop never duplicate.
+              if (!hasFullFolderList) {
+                remoteFiles = await _listRemoteFiles(api, fid);
+                hasFullFolderList = true;
+                freshlyFetchedIds.clear();
+              }
+
+              final existingSameName =
+                  _matchActiveRemoteByBase(remoteFiles, local.title);
+              if (existingSameName != null) {
+                if (existingSameName.md5Checksum != null &&
+                    existingSameName.md5Checksum!.toLowerCase() == localMd5) {
+                  resultDocs.add(local.copyWith(
+                    driveFileId: existingSameName.id,
+                    lastSyncedAt: existingSameName.modifiedTime,
+                    syncedHash: snapshotHash,
+                    pendingDriveSync: false,
+                  ));
+                  break;
+                }
+                await handleConflictKeepBoth(local, existingSameName);
+                break;
+              }
+
               final meta = await _uploadFile(
                 api,
-                folderId,
+                fid,
                 local.title,
                 local.content,
               );
+              final createdTime = meta.modifiedTime ?? DateTime.now().toUtc();
+              remoteFiles.add(
+                DriveFileMeta(
+                  id: meta.id ?? '',
+                  name: meta.name ?? '${sanitizeFilename(local.title)}.md',
+                  modifiedTime: createdTime,
+                  md5Checksum: meta.md5Checksum ?? localMd5,
+                ),
+              );
               resultDocs.add(local.copyWith(
                 driveFileId: meta.id,
-                lastSyncedAt: meta.modifiedTime ?? DateTime.now().toUtc(),
-                syncedHash: InkDocument.computeContentHash(local.content),
+                lastSyncedAt: createdTime,
+                syncedHash: snapshotHash,
                 pendingDriveSync: false,
               ));
               pushed++;
@@ -849,18 +1210,86 @@ class GoogleDriveSyncService {
 
             case SyncOperationType.uploadUpdate:
               final local = op.localDoc!;
+              final snapshotHash =
+                  InkDocument.computeContentHash(local.content);
+              final localMd5 = computeMd5Checksum(local.content);
+              var targetRemote = op.remoteFile!;
+
+              // Pre-upload concurrency guard: verify remote hasn't moved since listing.
+              if (!freshlyFetchedIds.contains(targetRemote.id)) {
+                final fresh = await _fetchSingleFileMeta(api, targetRemote.id);
+                if (fresh == null || fresh.trashed) {
+                  final fid = await requireFolderId();
+                  final latestList = await _listRemoteFiles(api, fid);
+                  final sameName =
+                      _matchActiveRemoteByBase(latestList, local.title);
+                  if (sameName != null) {
+                    if (sameName.md5Checksum != null &&
+                        sameName.md5Checksum!.toLowerCase() == localMd5) {
+                      resultDocs.add(local.copyWith(
+                        driveFileId: sameName.id,
+                        lastSyncedAt: sameName.modifiedTime,
+                        syncedHash: snapshotHash,
+                        pendingDriveSync: false,
+                      ));
+                    } else {
+                      await handleConflictKeepBoth(local, sameName);
+                    }
+                    break;
+                  }
+                  final created = await _uploadFile(
+                    api,
+                    fid,
+                    local.title,
+                    local.content,
+                  );
+                  resultDocs.add(local.copyWith(
+                    driveFileId: created.id,
+                    lastSyncedAt:
+                        created.modifiedTime ?? DateTime.now().toUtc(),
+                    syncedHash: snapshotHash,
+                    pendingDriveSync: false,
+                  ));
+                  pushed++;
+                  break;
+                }
+                targetRemote = fresh;
+                freshlyFetchedIds.add(fresh.id);
+              }
+
+              if (targetRemote.md5Checksum != null &&
+                  targetRemote.md5Checksum!.toLowerCase() == localMd5) {
+                resultDocs.add(local.copyWith(
+                  driveFileId: targetRemote.id,
+                  lastSyncedAt: targetRemote.modifiedTime,
+                  syncedHash: snapshotHash,
+                  pendingDriveSync: false,
+                ));
+                break;
+              }
+
+              final lastSynced = local.lastSyncedAt;
+              final remoteDiverged = lastSynced != null &&
+                  targetRemote.modifiedTime
+                      .isAfter(lastSynced.add(const Duration(seconds: 1)));
+              if (remoteDiverged) {
+                await handleConflictKeepBoth(local, targetRemote);
+                break;
+              }
+
+              final fid = await requireFolderId();
               final meta = await _uploadFile(
                 api,
-                folderId,
+                fid,
                 local.title,
                 local.content,
-                existingId: op.remoteFile!.id,
-                existingName: op.remoteFile!.name,
+                existingId: targetRemote.id,
+                existingName: targetRemote.name,
               );
               resultDocs.add(local.copyWith(
                 driveFileId: meta.id,
                 lastSyncedAt: meta.modifiedTime ?? DateTime.now().toUtc(),
-                syncedHash: InkDocument.computeContentHash(local.content),
+                syncedHash: snapshotHash,
                 pendingDriveSync: false,
               ));
               pushed++;
@@ -877,6 +1306,7 @@ class GoogleDriveSyncService {
                 syncedHash: InkDocument.computeContentHash(content),
                 pendingDriveSync: false,
               ));
+              pulledDocIds.add(local.id);
               pulled++;
               break;
 
@@ -888,7 +1318,7 @@ class GoogleDriveSyncService {
                 fallback: 'untitled',
                 stripAnyMarkdownExtension: true,
               );
-              resultDocs.add(InkDocument(
+              final newDoc = InkDocument(
                 id: 'drive-${remote.id}',
                 title: title,
                 content: content,
@@ -898,44 +1328,14 @@ class GoogleDriveSyncService {
                 lastSyncedAt: remote.modifiedTime,
                 syncedHash: InkDocument.computeContentHash(content),
                 pendingDriveSync: false,
-              ));
+              );
+              resultDocs.add(newDoc);
+              pulledDocIds.add(newDoc.id);
               pulled++;
               break;
 
             case SyncOperationType.conflictKeepBoth:
-              final local = op.localDoc!;
-              final remote = op.remoteFile!;
-              final remoteContent = await _downloadContent(api, remote.id);
-              final nowUtc = DateTime.now().toUtc();
-              final stamp = _formatConflictTimestamp(nowUtc);
-              final baseTitle = sanitizeFilename(
-                local.title,
-                fallback: 'untitled',
-                stripAnyMarkdownExtension: true,
-              );
-              resultDocs.add(InkDocument(
-                id: 'conflict-${nowUtc.microsecondsSinceEpoch}',
-                title: '$baseTitle (conflict $stamp)',
-                content: remoteContent,
-                createdAt: nowUtc,
-                updatedAt: nowUtc,
-                pendingDriveSync: true,
-              ));
-              final meta = await _uploadFile(
-                api,
-                folderId,
-                local.title,
-                local.content,
-                existingId: remote.id,
-                existingName: remote.name,
-              );
-              resultDocs.add(local.copyWith(
-                driveFileId: meta.id,
-                lastSyncedAt: meta.modifiedTime ?? nowUtc,
-                syncedHash: InkDocument.computeContentHash(local.content),
-                pendingDriveSync: false,
-              ));
-              conflicts++;
+              await handleConflictKeepBoth(op.localDoc!, op.remoteFile!);
               break;
           }
         } catch (fileError) {
@@ -979,6 +1379,11 @@ class GoogleDriveSyncService {
         failed: failed,
         syncedAt: syncedAt,
         errors: errors,
+        pulledDocIds: pulledDocIds,
+        purgedTombstoneIds: purgedTombstoneIds,
+        conflictCopies: conflictCopies,
+        conflictCopyId: firstConflictCopyId,
+        mode: mode,
       );
     } catch (e) {
       _lastError = e.toString().replaceFirst('Bad state: ', '');
