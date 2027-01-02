@@ -14,6 +14,77 @@ export interface ToastItem {
   message?: string;
   category: NotificationCategory;
   createdAt: number;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
+export interface DriveSyncToastSpec {
+  level: NotificationLevel;
+  title: string;
+  message?: string;
+  durationMs?: number;
+  actionLabel?: string;
+}
+
+/**
+ * Quiet / smart tiered notification policy for Google Drive sync:
+ * - Routine background pushes & offline edits: header Drive pill only (null).
+ * - Pulled notes from another device: 1 compact toast ("Synced N notes from Drive", 3s).
+ * - Conflict copy saved: warning toast with "Open Copy" action.
+ * - Auth expired: error toast with "Reconnect" action.
+ */
+export function selectDriveSyncNotification(params: {
+  interactive: boolean;
+  authExpired?: boolean;
+  conflicts?: number;
+  pulled?: number;
+  summary?: string;
+  errorMessage?: string;
+}): DriveSyncToastSpec | null {
+  if (params.authExpired) {
+    return {
+      level: 'error',
+      title: 'Google Drive Session Expired',
+      message: 'Reconnect your Google account to resume syncing.',
+      actionLabel: 'Reconnect',
+      durationMs: 8000,
+    };
+  }
+  if (params.errorMessage) {
+    return {
+      level: 'error',
+      title: 'Drive Sync Failed',
+      message: params.errorMessage,
+      durationMs: 6000,
+    };
+  }
+  const conflicts = params.conflicts ?? 0;
+  if (conflicts > 0) {
+    return {
+      level: 'warning',
+      title: conflicts === 1 ? 'Conflict Copy Saved' : `${conflicts} Conflict Copies Saved`,
+      message: 'Your local edits were kept intact. Remote changes were saved as a copy.',
+      actionLabel: 'Open Copy',
+      durationMs: 8000,
+    };
+  }
+  const pulled = params.pulled ?? 0;
+  if (pulled > 0) {
+    return {
+      level: 'success',
+      title: `Synced ${pulled} note${pulled === 1 ? '' : 's'} from Drive`,
+      durationMs: 3000,
+    };
+  }
+  if (params.interactive) {
+    return {
+      level: 'success',
+      title: 'Google Drive Synced',
+      message: params.summary,
+      durationMs: 3000,
+    };
+  }
+  return null;
 }
 
 const PREFS_STORAGE_KEY = 'inkmd_notification_prefs_v1';
@@ -110,6 +181,8 @@ export function pushNotification(opts: {
   message?: string;
   category?: NotificationCategory;
   durationMs?: number;
+  actionLabel?: string;
+  onAction?: () => void;
   prefs?: NotificationPrefs;
 }): string | null {
   const category = opts.category ?? 'general';
@@ -127,6 +200,8 @@ export function pushNotification(opts: {
     message: opts.message,
     category,
     createdAt: Date.now(),
+    actionLabel: opts.actionLabel,
+    onAction: opts.onAction,
   };
 
   // Cap visible toasts at 4 so screen stays uncluttered
