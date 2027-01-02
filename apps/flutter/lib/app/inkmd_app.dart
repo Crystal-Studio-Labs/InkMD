@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/inkmd_logo.dart';
 import '../core/notification_service.dart';
+import '../core/permission_service.dart';
 import '../core/theme.dart';
 import '../features/about/about_screen.dart';
 import '../features/editor/slash_menu.dart';
@@ -18,9 +19,11 @@ import '../features/onboarding/splash_screen.dart';
 import '../features/onboarding/welcome_tutorial.dart';
 import '../features/preview/markdown_preview.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/sync/background_sync_worker.dart';
 import '../features/sync/drive_connect_dialog.dart';
 import '../features/sync/drive_sync_queue.dart';
 import '../features/sync/google_drive_sync.dart';
+import '../features/sync/sync_reconciler.dart';
 import '../features/updater/github_updater_service.dart';
 import '../features/updater/update_coordinator.dart';
 import '../features/updater/update_dialog.dart';
@@ -376,6 +379,7 @@ class EditorScreen extends StatefulWidget {
 class _EditorScreenState extends State<EditorScreen> {
   static const MethodChannel _intentChannel =
       MethodChannel('com.crystal.studio.labs.inkmd/intent');
+  static const String _backgroundSyncKey = 'inkmd_background_sync';
 
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _findController = TextEditingController();
@@ -385,7 +389,13 @@ class _EditorScreenState extends State<EditorScreen> {
 
   late final GoogleDriveSyncService _driveService;
   late final DriveSyncQueue _syncQueue;
+  late final PermissionService _permissionService;
+  late final BackgroundSyncWorker _backgroundSyncWorker;
   late final AppLifecycleListener _lifecycleListener;
+
+  InkPermissionStatus _permissionStatus = InkPermissionStatus.desktopDefault;
+  bool _backgroundSyncEnabled = true;
+  final ValueNotifier<int> _settingsUiRevision = ValueNotifier<int>(0);
 
   final Map<String, _TabEditorState> _tabStates = <String, _TabEditorState>{};
   final ValueNotifier<_EditorStats> _statsNotifier =
@@ -426,13 +436,22 @@ class _EditorScreenState extends State<EditorScreen> {
   void initState() {
     super.initState();
     _driveService = widget.driveService ?? GoogleDriveSyncService();
+    _permissionService = PermissionService();
     _syncQueue = DriveSyncQueue(
       driveService: _driveService,
       getDocuments: () async => [..._documents, ..._tombstones],
       onSyncApplied: _applySyncResult,
       notifications: widget.notifications,
+      onOpenConflictCopy: _openConflictCopy,
+      onReconnectRequested: () => unawaited(_openDriveModal()),
     );
     _syncQueue.addListener(_onSyncQueueChanged);
+    _backgroundSyncWorker = BackgroundSyncWorker(
+      syncQueue: _syncQueue,
+      isEnabledCheck: () =>
+          _backgroundSyncEnabled && _syncQueue.autoSyncEnabled,
+    );
+    _backgroundSyncWorker.start();
 
     _lifecycleListener = AppLifecycleListener(
       onExitRequested: _handleExitRequested,
@@ -450,9 +469,74 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _bootstrap() async {
+    await _loadPermissionAndBackgroundPrefs();
     await _loadVault();
     await _initDriveSession();
     await _checkInitialAndroidIntent();
+  }
+
+  Future<void> _loadPermissionAndBackgroundPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final bgEnabled = prefs.getBool(_backgroundSyncKey) ?? true;
+    final permStatus = await _permissionService.getPermissionStatus();
+    if (!mounted) return;
+    _backgroundSyncEnabled = bgEnabled;
+    _permissionStatus = permStatus;
+    _settingsUiRevision.value++;
+  }
+
+  Future<void> _refreshPermissionStatus() async {
+    final permStatus = await _permissionService.getPermissionStatus();
+    if (!mounted) return;
+    _permissionStatus = permStatus;
+    _settingsUiRevision.value++;
+  }
+
+  Future<void> _requestNotificationPermission() async {
+    final granted = await _permissionService.requestNotificationPermission();
+    final status = await _permissionService.getPermissionStatus();
+    if (!mounted) return;
+    setState(() {
+      _permissionStatus = InkPermissionStatus(
+        storageGranted: status.storageGranted,
+        isAndroid13Plus: status.isAndroid13Plus,
+        notificationsGranted: granted || status.notificationsGranted,
+        ignoringBatteryOptimizations: status.ignoringBatteryOptimizations,
+      );
+    });
+    _settingsUiRevision.value++;
+  }
+
+  Future<void> _requestBatteryOptimization() async {
+    await _permissionService.requestIgnoreBatteryOptimizations();
+    await _refreshPermissionStatus();
+  }
+
+  Future<void> _toggleBackgroundSync(bool enabled) async {
+    _backgroundSyncEnabled = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_backgroundSyncKey, enabled);
+    if (enabled) {
+      if (!_backgroundSyncWorker.isRunning) {
+        _backgroundSyncWorker.start();
+      }
+      if (_driveService.isConnected) {
+        unawaited(_backgroundSyncWorker.scheduleAndroidBackgroundSync());
+      }
+    } else {
+      _backgroundSyncWorker.stop();
+      unawaited(_backgroundSyncWorker.cancelAndroidBackgroundSync());
+    }
+    if (!mounted) return;
+    setState(() {});
+    _settingsUiRevision.value++;
+  }
+
+  void _openConflictCopy(String copyId) {
+    if (!mounted) return;
+    if (_documents.any((d) => d.id == copyId)) {
+      _switchToTab(copyId);
+    }
   }
 
   @override
@@ -460,6 +544,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _debounceTimer?.cancel();
     unawaited(_updateNoticeSub?.cancel());
     _detachActiveEditorListener();
+    _backgroundSyncWorker.dispose();
     _syncQueue.removeListener(_onSyncQueueChanged);
     _syncQueue.dispose();
     _driveService.closeActiveClient();
@@ -475,6 +560,7 @@ class _EditorScreenState extends State<EditorScreen> {
     _statsNotifier.dispose();
     _previewNotifier.dispose();
     _headingsNotifier.dispose();
+    _settingsUiRevision.dispose();
     super.dispose();
   }
 
@@ -515,8 +601,17 @@ class _EditorScreenState extends State<EditorScreen> {
   void _handleAppLifecycleState(AppLifecycleState state) {
     final focused = state == AppLifecycleState.resumed;
     widget.notifications.setWindowFocused(focused);
-    if (focused && _driveService.isConnected && _syncQueue.pendingCount > 0) {
-      unawaited(_syncQueue.flushNow(showNotification: false));
+    if (focused) {
+      unawaited(_refreshPermissionStatus());
+      if (_driveService.isConnected && _syncQueue.autoSyncEnabled) {
+        unawaited(
+          _syncQueue.flushNow(
+            interactive: false,
+            mode: SyncMode.twoWay,
+            showNotification: true,
+          ),
+        );
+      }
     }
   }
 
@@ -686,15 +781,35 @@ class _EditorScreenState extends State<EditorScreen> {
             : 'Drive connected';
       });
       if (_syncQueue.autoSyncEnabled) {
-        unawaited(_syncQueue.flushNow(showNotification: false));
+        unawaited(
+          _syncQueue.flushNow(
+            interactive: false,
+            mode: SyncMode.twoWay,
+            showNotification: true,
+          ),
+        );
+      }
+      if (_backgroundSyncEnabled) {
+        unawaited(_backgroundSyncWorker.scheduleAndroidBackgroundSync());
       }
     }
   }
 
-  Future<void> _applySyncResult(SyncResult result) async {
+  Future<void> _applySyncResult(
+    SyncResult result,
+    List<InkDocument> snapshotDocs,
+  ) async {
+    final mergeResult = mergeSyncResults(
+      [..._documents, ..._tombstones],
+      snapshotDocs,
+      result.documents,
+      purgedTombstoneIds: result.purgedTombstoneIds,
+      pulledDocIds: result.pulledDocIds,
+    );
+
     final activeTombstones = <InkDocument>[];
     final activeDocs = <InkDocument>[];
-    for (final d in result.documents) {
+    for (final d in mergeResult.mergedDocs) {
       if (d.isDeleted) {
         activeTombstones.add(d);
       } else {
@@ -709,9 +824,14 @@ class _EditorScreenState extends State<EditorScreen> {
       activeDocs.add(_createStarterDoc());
     }
 
-    final targetId = activeDocs.any((d) => d.id == _activeDocId)
-        ? _activeDocId
+    final previousActiveId = _activeDocId;
+    final targetId = activeDocs.any((d) => d.id == previousActiveId)
+        ? previousActiveId
         : activeDocs.first.id;
+    final activeChanged = targetId != previousActiveId;
+    final safeToApplyActive = result.mode != SyncMode.pushOnly &&
+        mergeResult.safeToApplyActiveIds.contains(targetId) &&
+        !_dirtyDocIds.contains(targetId);
 
     _tombstones = purgedTombstones;
     await widget.vaultService.saveVaultIndex(
@@ -724,7 +844,34 @@ class _EditorScreenState extends State<EditorScreen> {
     );
 
     if (!mounted) return;
-    _activateDocumentList(activeDocs, targetId, syncActiveEditorText: true);
+    if (!activeChanged && !safeToApplyActive) {
+      final validIds = activeDocs.map((d) => d.id).toSet();
+      final removedIds =
+          _tabStates.keys.where((id) => !validIds.contains(id)).toList();
+      for (final rid in removedIds) {
+        if (rid == _listenedDocId) {
+          _detachActiveEditorListener();
+        }
+        _tabStates.remove(rid)?.dispose();
+      }
+      final nextTabs = _openTabIds.where(validIds.contains).toList();
+      if (!nextTabs.contains(targetId)) {
+        nextTabs.add(targetId);
+      }
+      setState(() {
+        _documents = activeDocs;
+        _openTabIds = nextTabs;
+        _statusMessage = result.summary;
+      });
+      return;
+    }
+
+    _activateDocumentList(
+      activeDocs,
+      targetId,
+      syncActiveEditorText: safeToApplyActive,
+      syncTitleController: safeToApplyActive || activeChanged,
+    );
     setState(() {
       _statusMessage = result.summary;
     });
@@ -745,7 +892,14 @@ class _EditorScreenState extends State<EditorScreen> {
         }
         _syncQueue.refreshBadgeFromService();
       }
-      await _syncQueue.flushNow(interactive: true, showNotification: true);
+      await _syncQueue.flushNow(
+        interactive: true,
+        mode: SyncMode.twoWay,
+        showNotification: true,
+      );
+      if (_driveService.isConnected && _backgroundSyncEnabled) {
+        unawaited(_backgroundSyncWorker.scheduleAndroidBackgroundSync());
+      }
     } catch (e) {
       if (!mounted) return;
       final message = 'Sync error: $e';
@@ -946,6 +1100,7 @@ class _EditorScreenState extends State<EditorScreen> {
     List<InkDocument> docs,
     String activeId, {
     bool syncActiveEditorText = false,
+    bool syncTitleController = true,
   }) {
     _debounceTimer?.cancel();
     final active = docs.firstWhere(
@@ -990,10 +1145,12 @@ class _EditorScreenState extends State<EditorScreen> {
       _slashSelectedIndex = 0;
     });
 
-    _titleController.value = TextEditingValue(
-      text: active.title,
-      selection: TextSelection.collapsed(offset: active.title.length),
-    );
+    if (syncTitleController) {
+      _titleController.value = TextEditingValue(
+        text: active.title,
+        selection: TextSelection.collapsed(offset: active.title.length),
+      );
+    }
     _previewNotifier.value = active.content;
     _headingsNotifier.value = extractHeadings(active.content);
     _attachActiveEditorListener(active.id, tabState);
@@ -1410,34 +1567,166 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
-  Future<void> _renameSpecificDoc(InkDocument doc) async {
-    final updated = await _showTextPromptDialog(
-      title: 'Rename Note',
-      initialValue: doc.title,
-      confirmLabel: 'Save',
-      suffixText: '.md',
+  Future<String?> _showDuplicateNameDialog({
+    required InkThemeSpec spec,
+    required String displayName,
+    required String locationLabel,
+    required bool hasLocalExisting,
+  }) {
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: spec.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: spec.border),
+        ),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B).withAlpha(28),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.warning_amber_rounded,
+                color: Color(0xFFF59E0B),
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Name Already Exists',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: spec.heading,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          '"$displayName" already exists in $locationLabel. Please choose a different name.',
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.45,
+            color: spec.textPrimary,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'cancel'),
+            child: const Text('Cancel'),
+          ),
+          if (hasLocalExisting)
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(color: spec.border),
+                foregroundColor: spec.textPrimary,
+              ),
+              onPressed: () => Navigator.pop(ctx, 'open'),
+              child: const Text('Open Existing'),
+            ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: spec.accent,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, 'change'),
+            child: const Text('Change Name'),
+          ),
+        ],
+      ),
     );
-    if (updated == null || updated.trim().isEmpty || !mounted) return;
-    final clean = sanitizeFilename(
-      updated.trim(),
-      fallback: 'untitled',
-      stripAnyMarkdownExtension: true,
-    );
-    final reserved = _documents
-        .where((d) => d.id != doc.id)
-        .map((d) => d.effectiveStorageFilename)
-        .toList();
-    final uniqueFilename = resolveCollisionSafeFilename(clean, reserved);
-    final renamed = doc.copyWith(
-      title: clean,
-      updatedAt: DateTime.now().toUtc(),
-      pendingDriveSync: _driveService.isConnected,
-    );
-    await _persistSingleDocument(
-      renamed,
-      explicitTitle: clean,
-      explicitFilename: uniqueFilename,
-    );
+  }
+
+  Future<void> _renameSpecificDoc(InkDocument doc, {String? seedTitle}) async {
+    final spec =
+        InkMdThemes.specOf(widget.effectiveTheme ?? widget.activeTheme);
+    String currentSeed = seedTitle ?? doc.title;
+
+    while (mounted) {
+      final updated = await _showTextPromptDialog(
+        title: 'Rename Note',
+        initialValue: currentSeed,
+        confirmLabel: 'Save',
+        suffixText: '.md',
+      );
+      if (updated == null || updated.trim().isEmpty || !mounted) return;
+      final clean = sanitizeFilename(
+        updated.trim(),
+        fallback: 'untitled',
+        stripAnyMarkdownExtension: true,
+      );
+      currentSeed = clean;
+      final targetBase = normalizeSyncBaseName(clean);
+
+      // 1. Check local vault for duplicate normalized basename (excluding self).
+      final localMatch = _documents
+          .where(
+            (d) =>
+                d.id != doc.id && normalizeSyncBaseName(d.title) == targetBase,
+          )
+          .firstOrNull;
+
+      // 2. Check Google Drive if connected and no local collision already found.
+      String? remoteMatch;
+      if (localMatch == null && _driveService.isConnected) {
+        remoteMatch = await _driveService.checkRemoteNameExists(
+          clean,
+          excludeDriveFileId: doc.driveFileId,
+        );
+        if (!mounted) return;
+      }
+
+      if (localMatch != null || remoteMatch != null) {
+        final locationLabel =
+            localMatch != null ? 'your local vault' : 'Google Drive';
+        final displayName = remoteMatch ?? '$clean.md';
+        final action = await _showDuplicateNameDialog(
+          spec: spec,
+          displayName: displayName,
+          locationLabel: locationLabel,
+          hasLocalExisting: localMatch != null,
+        );
+        if (!mounted) return;
+        if (action == 'open' && localMatch != null) {
+          _switchToTab(localMatch.id);
+          return;
+        }
+        if (action == 'change') {
+          continue;
+        }
+        return;
+      }
+
+      final reserved = _documents
+          .where((d) => d.id != doc.id)
+          .map((d) => d.effectiveStorageFilename)
+          .toList();
+      final uniqueFilename = resolveCollisionSafeFilename(clean, reserved);
+      final renamed = doc.copyWith(
+        title: clean,
+        updatedAt: DateTime.now().toUtc(),
+        pendingDriveSync: _driveService.isConnected,
+      );
+      final saved = await _persistSingleDocument(
+        renamed,
+        explicitTitle: clean,
+        explicitFilename: uniqueFilename,
+      );
+      if (saved &&
+          _driveService.isConnected &&
+          doc.driveFileId != null &&
+          doc.driveFileId!.isNotEmpty) {
+        unawaited(_driveService.renameRemoteFile(doc.driveFileId!, clean));
+      }
+      return;
+    }
   }
 
   Future<void> _openLocalFile() async {
@@ -1638,6 +1927,7 @@ class _EditorScreenState extends State<EditorScreen> {
       lastStatusMessage: _statusMessage,
       onSyncPressed: _syncDriveInteractive,
       onDisconnectPressed: () async {
+        unawaited(_backgroundSyncWorker.cancelAndroidBackgroundSync());
         await _syncQueue.disconnect();
         if (mounted) {
           setState(() => _statusMessage = 'Disconnected Google Drive');
@@ -1651,54 +1941,103 @@ class _EditorScreenState extends State<EditorScreen> {
     );
   }
 
+  Widget _buildSettingsView({
+    required BuildContext routeContext,
+    required bool isModal,
+  }) {
+    return ValueListenableBuilder<int>(
+      valueListenable: _settingsUiRevision,
+      builder: (_, __, ___) => SettingsScreen(
+        activeTheme: widget.activeTheme,
+        followSystem: widget.followSystem,
+        fontSize: widget.fontSize,
+        lineHeight: widget.lineHeight,
+        workspacePath: widget.workspacePath,
+        docCount: _documents.length,
+        driveConnected: _driveService.isConnected,
+        driveEmail: _driveService.connectedEmail,
+        autoSave: widget.autoSave,
+        notifyDriveSync: widget.notifications.notifyDriveSync,
+        notifyAppUpdates: widget.notifications.notifyAppUpdates,
+        notifyOsAlerts: widget.notifications.notifyOsAlerts,
+        updateStateListenable: widget.updateCoordinator.stateNotifier,
+        isModal: isModal,
+        onClose: () {
+          if (Navigator.of(routeContext).canPop()) {
+            Navigator.of(routeContext).pop();
+          }
+        },
+        notificationsPermissionGranted: _permissionStatus.notificationsGranted,
+        onRequestNotificationPermission: () =>
+            unawaited(_requestNotificationPermission()),
+        onRequestBatteryOptimization:
+            (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+                ? () => unawaited(_requestBatteryOptimization())
+                : null,
+        backgroundSyncEnabled: _backgroundSyncEnabled,
+        onToggleBackgroundSync: (next) =>
+            unawaited(_toggleBackgroundSync(next)),
+        onChangeTheme: widget.onChangeTheme,
+        onToggleFollowSystem: widget.onToggleFollowSystem,
+        onChangeFontSize: widget.onChangeFontSize,
+        onChangeLineHeight: widget.onChangeLineHeight,
+        onToggleAutoSave: (next) {
+          widget.onToggleAutoSave(next);
+          if (next) {
+            unawaited(_saveActiveDocument());
+          }
+        },
+        onToggleNotifyDriveSync: (v) =>
+            unawaited(widget.notifications.setNotifyDriveSync(v)),
+        onToggleNotifyAppUpdates: (v) =>
+            unawaited(widget.notifications.setNotifyAppUpdates(v)),
+        onToggleNotifyOsAlerts: (v) =>
+            unawaited(widget.notifications.setNotifyOsAlerts(v)),
+        onChooseStorageFolder: () async {
+          final chosen = await widget.onChooseStorageFolder();
+          if (chosen != null) {
+            await widget.vaultService.syncDocumentsToDisk(
+              _documents,
+              activeDocId: _activeDocId,
+            );
+            if (mounted) {
+              setState(() => _statusMessage = 'Offline vault set to $chosen');
+            }
+          }
+          return chosen;
+        },
+        onOpenDriveSync: () => unawaited(_openDriveModal()),
+        onReplayTutorial: () {
+          if (Navigator.of(routeContext).canPop()) {
+            Navigator.of(routeContext).pop();
+          }
+          widget.onReplayTutorial();
+        },
+      ),
+    );
+  }
+
   void _openSettings() {
+    final isDesktopModal = MediaQuery.sizeOf(context).width >= 720;
+    if (isDesktopModal) {
+      unawaited(
+        showDialog<void>(
+          context: context,
+          barrierDismissible: true,
+          builder: (dialogContext) => _buildSettingsView(
+            routeContext: dialogContext,
+            isModal: true,
+          ),
+        ),
+      );
+      return;
+    }
+
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SettingsScreen(
-          activeTheme: widget.activeTheme,
-          followSystem: widget.followSystem,
-          fontSize: widget.fontSize,
-          lineHeight: widget.lineHeight,
-          workspacePath: widget.workspacePath,
-          docCount: _documents.length,
-          driveConnected: _driveService.isConnected,
-          driveEmail: _driveService.connectedEmail,
-          autoSave: widget.autoSave,
-          notifyDriveSync: widget.notifications.notifyDriveSync,
-          notifyAppUpdates: widget.notifications.notifyAppUpdates,
-          notifyOsAlerts: widget.notifications.notifyOsAlerts,
-          updateStateListenable: widget.updateCoordinator.stateNotifier,
-          onChangeTheme: widget.onChangeTheme,
-          onToggleFollowSystem: widget.onToggleFollowSystem,
-          onChangeFontSize: widget.onChangeFontSize,
-          onChangeLineHeight: widget.onChangeLineHeight,
-          onToggleAutoSave: (next) {
-            widget.onToggleAutoSave(next);
-            if (next) {
-              unawaited(_saveActiveDocument());
-            }
-          },
-          onToggleNotifyDriveSync: (v) =>
-              unawaited(widget.notifications.setNotifyDriveSync(v)),
-          onToggleNotifyAppUpdates: (v) =>
-              unawaited(widget.notifications.setNotifyAppUpdates(v)),
-          onToggleNotifyOsAlerts: (v) =>
-              unawaited(widget.notifications.setNotifyOsAlerts(v)),
-          onChooseStorageFolder: () async {
-            final chosen = await widget.onChooseStorageFolder();
-            if (chosen != null) {
-              await widget.vaultService.syncDocumentsToDisk(
-                _documents,
-                activeDocId: _activeDocId,
-              );
-              if (mounted) {
-                setState(() => _statusMessage = 'Offline vault set to $chosen');
-              }
-            }
-            return chosen;
-          },
-          onOpenDriveSync: () => unawaited(_openDriveModal()),
-          onReplayTutorial: widget.onReplayTutorial,
+        builder: (routeContext) => _buildSettingsView(
+          routeContext: routeContext,
+          isModal: false,
         ),
       ),
     );
@@ -1707,16 +2046,58 @@ class _EditorScreenState extends State<EditorScreen> {
   void _openAbout() {
     final spec =
         InkMdThemes.specOf(widget.effectiveTheme ?? widget.activeTheme);
+    final isDesktopModal = MediaQuery.sizeOf(context).width >= 720;
+    if (isDesktopModal) {
+      unawaited(
+        showDialog<void>(
+          context: context,
+          barrierDismissible: true,
+          builder: (dialogContext) => AboutScreen(
+            themeSpec: spec,
+            docCount: _documents.length,
+            workspacePath: widget.workspacePath,
+            driveConnected: _driveService.isConnected,
+            driveEmail: _driveService.connectedEmail,
+            updateStateListenable: widget.updateCoordinator.stateNotifier,
+            isModal: true,
+            onClose: () {
+              if (Navigator.of(dialogContext).canPop()) {
+                Navigator.of(dialogContext).pop();
+              }
+            },
+            onReplayTutorial: () {
+              if (Navigator.of(dialogContext).canPop()) {
+                Navigator.of(dialogContext).pop();
+              }
+              widget.onReplayTutorial();
+            },
+            onOpenSettings: () {
+              if (Navigator.of(dialogContext).canPop()) {
+                Navigator.of(dialogContext).pop();
+              }
+              _openSettings();
+            },
+          ),
+        ),
+      );
+      return;
+    }
+
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => AboutScreen(
+        builder: (routeContext) => AboutScreen(
           themeSpec: spec,
           docCount: _documents.length,
           workspacePath: widget.workspacePath,
           driveConnected: _driveService.isConnected,
           driveEmail: _driveService.connectedEmail,
           updateStateListenable: widget.updateCoordinator.stateNotifier,
-          onReplayTutorial: widget.onReplayTutorial,
+          onReplayTutorial: () {
+            if (Navigator.of(routeContext).canPop()) {
+              Navigator.of(routeContext).pop();
+            }
+            widget.onReplayTutorial();
+          },
           onOpenSettings: _openSettings,
         ),
       ),
