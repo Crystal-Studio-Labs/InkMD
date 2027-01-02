@@ -1,4 +1,4 @@
-const CACHE_NAME = 'inkmd-cache-v3';
+const CACHE_NAME = 'inkmd-cache-v4';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -48,6 +48,18 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       });
+    })
+  );
+});
+
+// Graceful Background Sync hook: notifies open InkMD tabs to flush pending Drive edits
+self.addEventListener('sync', (event) => {
+  if (event.tag !== 'inkmd-drive-sync') return;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        client.postMessage({ type: 'SYNC_PENDING', tag: event.tag });
+      }
     })
   );
 });
