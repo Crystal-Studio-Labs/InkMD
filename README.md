@@ -51,17 +51,18 @@ Built by **[Crystal Studio Labs](https://github.com/Crystal-Studio-Labs)** with 
 
 ## 📱 Platforms & Installers
 
-InkMD **v1.0.3** ships first-class **Web**, **Desktop**, and **Mobile** builds from a single unified monorepo. Every downloadable binary is published with cryptographic **`SHA256SUMS.txt`** verification on [GitHub Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest).
+InkMD **v1.0.4** ships first-class **Web**, **Desktop**, and **Mobile** builds from a single unified monorepo. Every release is published atomically with an **Ed25519-signed `update.json` manifest** (`update.json.sig`) and **`SHA256SUMS.txt`** checksums on [GitHub Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest).
 
 | Platform | Package / Distribution | Storage & Integration | Download / Access |
 | :--- | :--- | :--- | :--- |
-| **Web / PWA** | React 19 + Vite 6 + CodeMirror 6 | Automatic IndexedDB persistence, Service Worker, File System Access API (`Ctrl+S` write-back), Google Drive Sync, Native App promo | [Open ink-md.vercel.app](https://ink-md.vercel.app/) · [Web Bundle](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
-| **Windows (x64)** | Inno Setup 6 GUI Wizard (`InkMD-v1.0.3-Windows-x64-Setup.exe`) & Portable `.zip` | Save (`Ctrl+S`) + Auto-Save toggle, in-place `.md` write-back, clean auto-update replacement, opt-out `.md`/`.markdown` associations, PKCE Drive sync | [Windows Setup (.exe) & Portable (.zip)](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
-| **Linux (x64)** | Self-Extracting GUI Wizard (`InkMD-v1.0.3-Linux-x64-Setup.run`), `.AppImage`, `.deb`, `.tar.gz` | Save (`Ctrl+S`) + Auto-Save toggle, User (`~/.local`) or System (`/opt/inkmd`), clean in-place auto-update replacement, XDG `.desktop` + MIME, PKCE Drive sync | [Linux Setup (.run / AppImage / deb)](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
-| **Android** | Universal + Architecture-Split APKs (`arm64-v8a`, `armeabi-v7a`, `x86_64`) | Save + Auto-Save toggle, scoped offline vault, native `google_sign_in`, Play-compliant browser-handed GitHub updates (no `REQUEST_INSTALL_PACKAGES`) | [Android APKs](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
+| **Web / PWA** | React 19 + Vite 6 + CodeMirror 6 | Cached IndexedDB persistence, silent PWA Service Worker updates, File System Access API (`Ctrl+S` write-back), persistent Google Drive auto-sync with live status badge | [Open ink-md.vercel.app](https://ink-md.vercel.app/) · [Web Bundle](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
+| **Windows (x64)** | Inno Setup 6 GUI Wizard (`InkMD-v1.0.4-Windows-x64-Setup.exe`) & Portable `.zip` *(unsigned)* | ID-keyed local `.md` vault, Save (`Ctrl+S`) + Auto-Save toggle, silent scope-matched background auto-updates (`HKLM`/`HKCU`), opt-out `.md`/`.markdown` associations, PKCE + Drive auto-sync | [Windows Setup (.exe) & Portable (.zip)](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
+| **Linux (x64)** | Self-Extracting GUI Wizard (`InkMD-v1.0.4-Linux-x64-Setup.run`), `.AppImage`, `.deb`, `.tar.gz` | ID-keyed local `.md` vault, atomic AppImage/user-install background auto-updates (`.deb` shows passive package-manager notice), XDG `.desktop` + MIME, PKCE + Drive auto-sync | [Linux Setup (.run / AppImage / deb)](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
+| **Android (`play` flavor)** | Google Play App Bundle (`InkMD-v1.0.4-Android-Play.aab`) | Scoped offline vault, `ACTION_VIEW` `.md`/`.markdown` intent opening, native `google_sign_in`, **no** `REQUEST_INSTALL_PACKAGES` or self-updater code (Play Store compliant) | [Android Releases](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
+| **Android (`direct` flavor)** | Universal + Split APKs (`InkMD-v1.0.4-Android-Direct-*.apk`) | Same core features plus isolated `src/direct/` `PackageInstaller` session updater verifying manifest signature & signing cert fingerprint before commit | [Android Direct APKs](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest) |
 
 > [!NOTE]
-> Native **macOS** and **iOS** apps build cleanly from [`apps/flutter`](apps/flutter/README.md) using `flutter build macos` / `flutter build ios` on Apple hardware.
+> Native **macOS** and **iOS** apps build from [`apps/flutter`](apps/flutter/README.md) using `flutter build macos` / `flutter build ios` on Apple hardware.
 
 ---
 
@@ -119,16 +120,14 @@ InkMD **v1.0.3** ships first-class **Web**, **Desktop**, and **Mobile** builds f
 
 | Area | Capabilities Included |
 | :--- | :--- |
-| **Editing Engine** | **Web:** CodeMirror 6 with syntax highlighting, code folding, inline Find & Replace (`Ctrl+F`), Undo/Redo, line numbers, drag-and-drop `.md` opening, automatic IndexedDB persistence, `Ctrl+S` local write-back, and synchronized split scrolling.<br>**Native App:** Multi-tab editor with **Save (`Ctrl+S` / `Cmd+S`)**, **Auto-Save: On/Off** toggle, dirty-state badge, external `.md` in-place write-back, live cursor line/column + word counter, and quick syntax toolbar. |
-| **Modern Markdown & Math** | Full **CommonMark + GFM** (tables, task lists, strikethrough, footnotes, emoji shortcodes, interactive preview task toggling), **KaTeX** inline (`$...$`) & display (`$$...$$`) equations including matrices, `aligned` blocks, `cases`, and `\boxed{}`, **lazy-loaded Mermaid** flowcharts/diagrams with SVG copy & download, **Obsidian-style callouts** (`[!NOTE]`, `[!TIP]`, `[!WARNING]`), and **YAML frontmatter** metadata cards. |
-| **Power-User Navigation** | Keyboard-driven **Command Palette (`Ctrl+K`)**, inline **`/` Slash Menu**, collapsible **Vault** explorer (create, rename, delete, search notes), and clickable **Outline** heading tree. |
-| **6 Studio Color Themes** | **Paper Light** *(default white/light theme)* alongside 5 dark palettes — **Midnight Dark**, **Nordic Slate**, **Obsidian AMOLED**, **Forest Pine**, and **Tokyo Dusk** — synced across editor, preview, modals, code blocks, and Mermaid diagrams. |
-| **Separated Settings & About InkMD** | **Settings** is cleanly separated into dedicated tabs/sections (**Appearance**, **Editor**, **Workspace / Storage & Sync**, offline **Changelog**, and status-only **Updates** on native with zero release-notes clutter) alongside a dedicated **About InkMD** view in the top bar and drawer. |
-| **4-Step Native Welcome Intro** | Interactive 4-step onboarding flow on Desktop & Mobile covering the InkMD overview, live preview across all 6 studio themes, offline vault folder setup, and `drive.file` privacy guide. |
-| **Fast Verified Native Updater** | Native clients check GitHub Releases from a status-only **Updates** view. Desktop clients stream installers via a tuned `HttpClient` with 256 KB buffered writes and a 4-stage **Download Progress** modal (`SHA256SUMS.txt` verified), close the running instance, clean old files, and relaunch seamlessly; Android opens verified releases in the browser (no `REQUEST_INSTALL_PACKAGES`). |
-| **Desktop Integration** | Windows Inno Setup wizard and Linux XDG setup register `.md` / `.markdown` associations so double-clicking or running `inkmd notes.md` opens files directly (`<= 5 MB` safe UTF-8 check). |
-| **Two-Way Google Drive Sync** | Branded Google Drive Sync modal (`drive.file` scope) targeting only an `InkMD/` folder in your Drive, with live connection status, automatic conflict-copy preservation (`<title> (conflict ...).md`), and PKCE OAuth on Desktop / native `google_sign_in` on Android. |
-| **Exports & Offline PWA** | Export notes to **`.md`**, standalone themed **`.html`**, or **Print / PDF**; install as an offline-capable Web PWA or native desktop/mobile binary. |
+| **Editing Engine** | **Web:** CodeMirror 6 with per-tab `EditorState` cache (independent undo/redo, cursor, selection & scroll), code folding, inline Find & Replace (`Ctrl+F`), drag-and-drop `.md` opening (`<= 5 MB` safe check), cached IndexedDB persistence, and `Ctrl+S` local write-back.<br>**Native App:** Multi-tab editor with **Save (`Ctrl+S` / `Cmd+S`)**, **Auto-Save: On/Off** toggle, ID-keyed local `.md` vault (`vault_index.json`), smart first-save H1 slug naming, external `.md` in-place write-back, live cursor line/column + word counter, and expanded **`/` Slash Menu**. |
+| **Modern Markdown & Math** | Shared parity corpus (`tests/fixtures/markdown/`) across **Web** and **Flutter (`flutter_markdown_plus`)**: CommonMark + GFM tables, nested lists, interactive task checkboxes, footnotes `[^1]`, YAML frontmatter cards, Obsidian callouts (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) preserving inline formatting, `==highlight==`, `x^2^`, `H~2~O`, `[[WikiLinks]]`, definition lists, **KaTeX / `flutter_math_fork`** math (`bmatrix`, `cases`, `aligned`, `gather`, `equation`, `\boxed{}`), and **Mermaid** diagrams (SVG on Web; pure-Dart flowchart/sequence renderer on Flutter). |
+| **Power-User Navigation** | Keyboard-driven **Command Palette (`Ctrl+K`)**, 10-item **`/` Slash Menu**, collapsible **Vault** explorer (create, rename, delete, search notes), and clickable **Outline** heading tree (Unicode/CJK anchors via `github-slugger` on Web). |
+| **9 Studio Color Themes** | **4 Light Themes** — **Paper Light** *(default)*, **Warm Cream**, **Solarized Light**, and **Nord Light** — plus **5 Dark Themes** — **Midnight Dark**, **Nordic Slate**, **Obsidian AMOLED**, **Forest Pine**, and **Tokyo Dusk** — with **Follow System** (`prefers-color-scheme`), WCAG AA contrast checks, and theme-matched light/dark syntax highlighting. |
+| **Zero-Button Signed Auto-Updates** | No manual "Check for Updates" button or interrupting modals. Background `UpdateCoordinator` fetches **Ed25519-signed `update.json`** (`ETag` / `304`), verifies exact byte size, SHA-256, and Ed25519 signature (when public key configured), stages silently in app-private cache, and swaps cleanly on restart/next launch. `.deb` installs emit a passive package-manager notice; Android splits `play` (no self-updater) vs `direct` (`PackageInstaller`). |
+| **Persistent Google Drive Auto-Sync** | Branded multi-color Drive button with live badge (`Drive` / `Syncing…` / `Synced` / `Pending` / `Error`). Scoped to `drive.file` (`InkMD/` folder), UTF-8 SHA-256 content hashes, `nextPageToken` pagination, deletion tombstones, non-destructive conflict copies, Desktop offline refresh tokens + PKCE loopback, silent Android session restore, and debounced (`1.5–2s`) instant auto-sync queue. |
+| **Unified Notifications** | Non-blocking themed in-app toast queue with per-category coalescing and independent **Settings → Notifications** toggles for **Drive sync**, **App/PWA updates**, and optional **OS alerts**. |
+| **Exports & Offline PWA** | Export notes to **`.md`**, standalone theme-matched **`.html`**, or **Print / PDF**; install as an offline-capable Web PWA or native desktop/mobile binary. |
 
 ---
 
@@ -171,74 +170,80 @@ InkMD **v1.0.3** ships first-class **Web**, **Desktop**, and **Mobile** builds f
 
 ```mermaid
 flowchart TD
-    subgraph Clients["InkMD Unified Workspace"]
+    subgraph Clients["InkMD Unified Workspace (v1.0.4)"]
         W["apps/web — React 19 + Vite 6 + CodeMirror 6 + KaTeX + Mermaid"]
-        F["apps/flutter — Desktop (Linux/Windows) & Mobile (Android)"]
+        F["apps/flutter — Desktop (Linux/Windows) & Android (play / direct)"]
     end
 
     subgraph Local["Local-First Vault Storage"]
         IDB["IndexedDB + File System Access API"]
-        FS["Local .md Folder + SharedPreferences"]
+        FS["ID-keyed .md Folder + vault_index.json"]
     end
 
-    subgraph Cloud["User-Owned Cloud Sync & Verified Releases"]
+    subgraph Cloud["User-Owned Cloud Sync & Signed Releases"]
         GD["Google Drive API v3 (drive.file / InkMD/)"]
-        GH["GitHub Releases + SHA256SUMS.txt (Desktop & APK Updater)"]
+        UPD["Ed25519-Signed update.json + SHA256SUMS.txt (GitHub Releases)"]
     end
 
     W <--> IDB
     F <--> FS
-    IDB <-->|"Two-Way Delta + Conflict Copy (GIS)"| GD
-    FS <-->|"Two-Way Delta + Conflict Copy (PKCE / Google Sign-In)"| GD
-    F -.->|"Verified Setup Wizard / Split APK"| GH
+    IDB <-->|"Auto-Sync Queue + Tombstones (GIS)"| GD
+    FS <-->|"Auto-Sync Queue + Tombstones (PKCE / Google Sign-In)"| GD
+    F -.->|"Zero-Button Background UpdateCoordinator"| UPD
 ```
 
 ---
 
 ## 🚀 Quick Start & Build
 
-### 1. Web App (`apps/web`)
+### 1. Unified Tester & Analyzer Suite (8 GB RAM Friendly)
 ```bash
 git clone https://github.com/Crystal-Studio-Labs/InkMD.git
 cd InkMD
-npm run install:web
-npm run dev          # Starts Vite dev server at http://localhost:3000
+scripts/inkmd-check.sh --fast     # consistency, installer dry-run, web & flutter tests
+scripts/inkmd-check.sh --stress   # adds perf budget & stress rendering tests
+scripts/inkmd-check.sh --full     # adds production web build verification
+scripts/inkmd-check.sh --json     # emits machine-readable JSON summary
 ```
 
-Run tests, static types, and production bundle verification:
+### 2. Web App (`apps/web`)
 ```bash
-npm test             # Runs Vitest suite (sync, markdown, slash, security, stress tests)
-npm run typecheck    # Runs TypeScript tsc --noEmit
+npm run install:web
+npm run dev          # Starts Vite dev server at http://localhost:3000
+npm run typecheck    # Runs TypeScript tsc --noEmit (strict checks)
+npm test             # Runs Vitest suite incl. shared Markdown parity corpus
 npm run build        # Outputs production bundle to apps/web/dist
 ```
 
-### 2. Flutter Desktop & Mobile (`apps/flutter`)
+### 3. Flutter Desktop & Mobile (`apps/flutter`)
 ```bash
 cd apps/flutter
 flutter pub get
+dart format --output=none --set-exit-if-changed lib test
 flutter analyze --no-fatal-infos
-flutter test
+NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost flutter test --no-pub
 flutter run -d linux   # or -d windows / -d <android-device-id>
 ```
 
 #### Build Release Installers Locally
-- **Linux Installers (`.run` Setup Wizard, `.AppImage`, `.deb`, `.tar.gz`)**:
+- **Linux Installers (`.run`, `.AppImage`, `.deb`, `.tar.gz`)**:
   ```bash
   cd apps/flutter
   flutter build linux --release
-  ./linux/packaging/build_linux_packages.sh v1.0.3 /tmp
+  ./linux/packaging/build_linux_packages.sh v1.0.4 /tmp
   ```
 - **Windows Inno Setup Wizard (`-Setup.exe`) & `.zip`**:
   ```powershell
   cd apps\flutter
   flutter build windows --release
-  ISCC.exe /DMyAppVersion=1.0.3 windows\packaging\inkmd_installer.iss
+  ISCC.exe /DMyAppVersion=1.0.4 windows\packaging\inkmd_installer.iss
   ```
-- **Android Release APKs**:
+- **Android Dual Flavors (`play` `.aab` & `direct` `.apk`)**:
   ```bash
   cd apps/flutter
-  flutter build apk --release
-  flutter build apk --release --split-per-abi
+  flutter build appbundle --release --flavor play
+  flutter build apk --release --flavor direct
+  flutter build apk --release --flavor direct --split-per-abi
   ```
 
 ---
@@ -247,14 +252,15 @@ flutter run -d linux   # or -d windows / -d <android-device-id>
 
 ### Google Drive Configuration
 1. Enable **Google Drive API** inside [Google Cloud Console](https://console.cloud.google.com/) and request the non-sensitive `https://www.googleapis.com/auth/drive.file` scope.
-2. Add `VITE_GOOGLE_CLIENT_ID` in `apps/web/.env`, or pass both `--dart-define=GOOGLE_CLIENT_ID=...` and `--dart-define=GOOGLE_CLIENT_SECRET=...` (or GitHub Actions Secrets, never committed to git) when running/building Flutter Desktop for OAuth `/token` exchange on `127.0.0.1:<port>/callback`.
+2. Add `VITE_GOOGLE_CLIENT_ID` in `apps/web/.env`, or pass `--dart-define=GOOGLE_CLIENT_ID=...` and `--dart-define=GOOGLE_CLIENT_SECRET=...` (via GitHub Actions Secrets, never committed to git) when building Flutter Desktop for Google's installed-app OAuth `/token` exchange on `127.0.0.1:<port>/callback`.
 3. Follow the complete setup walkthrough in [docs/GOOGLE_DRIVE_SETUP.md](docs/GOOGLE_DRIVE_SETUP.md).
 
-### Verifying Release Downloads (`SHA256SUMS.txt`)
+### Verifying Release Downloads (`update.json` & `SHA256SUMS.txt`)
 ```bash
 sha256sum -c SHA256SUMS.txt --ignore-missing
+python3 scripts/sign_update_manifest.py --verify update.json --public-key "<base64-or-pem-ed25519-pub>"
 ```
-Native desktop and Android builds stream installers via a 256 KB buffered downloader with a dedicated **Download Progress** modal and verify digests against `SHA256SUMS.txt` strictly over HTTPS GitHub hosts before offering **Launch Setup Wizard** or invoking Android's package installer. Read our full architecture defenses in [SECURITY.md](SECURITY.md).
+Read the complete, transparent threat model — including our honest disclosure on Desktop installed-app OAuth client secrets — in [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -262,25 +268,32 @@ Native desktop and Android builds stream installers via a 256 KB buffered downlo
 
 ```text
 InkMD/
-├── .github/workflows/                 # CI (Web & Flutter checks) + Multi-OS Release pipeline
+├── .github/workflows/                 # Hardened CI (static-checks, Web, Flutter) + atomic Release pipeline
 ├── apps/
 │   ├── web/                           # React 19 + Vite 6 + CodeMirror 6 PWA
-│   │   ├── src/app/                   # Workspace state, shortcuts, command palette orchestration
-│   │   ├── src/core/                  # 6 studio themes & offline changelog data
+│   │   ├── src/app/                   # Workspace state, shortcuts, command palette, toast overlay
+│   │   ├── src/core/                  # 9 studio themes (4L + 5D), notifications, changelog
 │   │   ├── src/features/              # editor/, preview/, settings/, about/, vault/, sync/, export/
-│   │   └── tests/                     # Vitest unit, security, and stress-render tests
+│   │   └── tests/                     # Vitest unit, DOM, contrast, security, parity & perf tests
 │   └── flutter/                       # Cross-platform Flutter Desktop & Mobile app
-│       ├── lib/core/                  # App metadata, offline changelog & 6-theme studio system
+│       ├── android/app/src/           # Dual flavors: play (Play-compliant) & direct (PackageInstaller)
+│       ├── lib/core/                  # App metadata, changelog, 9 themes, filename & notification services
 │       ├── lib/features/              # onboarding/, editor/, preview/, settings/, about/, sync/, updater/, vault/
-│       ├── linux/packaging/           # GUI Setup Wizard (.run), AppImage, .deb & .tar.gz builder
+│       ├── linux/packaging/           # Setup Wizard (.run), AppImage, .deb & .tar.gz builder
 │       ├── windows/packaging/         # Inno Setup 6 GUI wizard (inkmd_installer.iss)
-│       └── test/                      # Flutter unit & widget tests
+│       └── test/                      # Flutter unit, widget, parity & perf tests
 ├── assets/                            # Brand SVG logo & preview showcase screenshots
 ├── docs/
 │   └── GOOGLE_DRIVE_SETUP.md          # Web, Desktop PKCE & Android OAuth setup guide
+├── scripts/
+│   ├── inkmd-check.sh                 # Lightweight sequential tester & analyzer runner
+│   ├── check_consistency.py           # Version parity, manifest invariants, desktop/MIME & hygiene checker
+│   ├── test_linux_installer_dryrun.sh # Isolated temp-HOME Linux installer & uninstall dry-run suite
+│   └── sign_update_manifest.py        # Ed25519 update.json generator & verifier
+├── tests/fixtures/markdown/           # Shared Markdown parity corpus & manifest.json
 ├── CONTRIBUTING.md                    # Developer setup & PR guidelines
 ├── LICENSE                            # PolyForm Noncommercial License 1.0.0
-├── SECURITY.md                        # Security architecture & vulnerability disclosure
+├── SECURITY.md                        # Transparent security architecture & vulnerability disclosure
 ├── package.json                       # Monorepo scripts
 └── vercel.json                        # Production Vercel build & strict CSP headers
 ```

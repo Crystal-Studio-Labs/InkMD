@@ -6,9 +6,44 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  static-checks:
+    name: Static Checks (Consistency, Shell, Format)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install shellcheck and desktop/XML validators
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck desktop-file-utils libxml2-utils
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Consistency checks (versions, manifests, desktop/MIME, repo hygiene)
+        run: python3 scripts/check_consistency.py --strict-flavors
+
+      - name: Linux installer dry-run & shellcheck
+        env:
+          CI: "true"
+        run: bash scripts/test_linux_installer_dryrun.sh --require-shellcheck
+
+      - name: Dart formatting check
+        working-directory: apps/flutter
+        run: dart format --output=none --set-exit-if-changed lib test
+
   web:
-    name: Web (Vitest, Typecheck, Build)
+    name: Web (Typecheck, Vitest, Build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -21,8 +56,8 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
-      - run: npm test
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build
 
   flutter:
@@ -39,4 +74,4 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
-      - run: flutter test
+      - run: env NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost flutter test --no-pub

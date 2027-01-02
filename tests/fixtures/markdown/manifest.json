@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "description": "Shared Markdown rendering parity expectations for InkMD Web (React/Remark/KaTeX/Mermaid) and Flutter (flutter_markdown_plus/flutter_math_fork/custom Mermaid).",
+  "statuses": {
+    "pass": "Must render cleanly with expected feature output and zero runtime/parse errors.",
+    "known_gap": "Tracked gap allowed temporarily without failing CI, never silently dropped.",
+    "fail_forbidden": "Must NEVER execute, crash, leak unsafe markup, or throw unhandled errors."
+  },
+  "fixtures": {
+    "parity_core.md": {
+      "headings_h1_h6": { "web": "pass", "flutter": "pass" },
+      "emphasis_and_strikethrough": { "web": "pass", "flutter": "pass" },
+      "escaped_markdown_and_currency": { "web": "pass", "flutter": "pass" },
+      "html_entities_and_unicode": { "web": "pass", "flutter": "pass" },
+      "links_and_images": { "web": "pass", "flutter": "pass" },
+      "tables_with_alignment": { "web": "pass", "flutter": "pass" },
+      "nested_mixed_lists": { "web": "pass", "flutter": "pass" },
+      "interactive_task_checkboxes": { "web": "pass", "flutter": "pass" },
+      "nested_blockquotes": { "web": "pass", "flutter": "pass" },
+      "horizontal_rules": { "web": "pass", "flutter": "pass" },
+      "code_fences_and_highlighting": { "web": "pass", "flutter": "pass" },
+      "plain_code_fence_no_lang": { "web": "pass", "flutter": "pass" },
+      "four_backtick_nested_fence": { "web": "pass", "flutter": "pass" }
+    },
+    "parity_math.md": {
+      "inline_math": { "web": "pass", "flutter": "pass" },
+      "currency_not_parsed_as_math": { "web": "pass", "flutter": "pass" },
+      "matrices_bmatrix_pmatrix": { "web": "pass", "flutter": "pass" },
+      "cases_environment": { "web": "pass", "flutter": "pass" },
+      "aligned_environment": { "web": "pass", "flutter": "pass" },
+      "gather_environment": { "web": "pass", "flutter": "pass" },
+      "equation_and_boxed": { "web": "pass", "flutter": "pass" },
+      "pmod_and_loss_function": { "web": "pass", "flutter": "pass" }
+    },
+    "parity_extensions.md": {
+      "yaml_frontmatter_card": { "web": "pass", "flutter": "pass" },
+      "callouts_all_5_types": { "web": "pass", "flutter": "pass" },
+      "callout_inline_formatting_preserved": { "web": "pass", "flutter": "pass" },
+      "footnotes": { "web": "pass", "flutter": "pass" },
+      "mermaid_flowchart": { "web": "pass", "flutter": "pass" },
+      "mermaid_sequence_diagram": { "web": "pass", "flutter": "pass" },
+      "superscript_and_subscript": { "web": "pass", "flutter": "pass" },
+      "highlight_syntax": { "web": "pass", "flutter": "pass" },
+      "emoji_shortcodes": { "web": "pass", "flutter": "known_gap" },
+      "wikilinks": { "web": "pass", "flutter": "pass" },
+      "definition_lists": { "web": "pass", "flutter": "pass" },
+      "safe_raw_html_inline": { "web": "pass", "flutter": "known_gap" },
+      "safe_raw_html_details": { "web": "pass", "flutter": "known_gap" },
+      "safe_raw_html_table": { "web": "pass", "flutter": "known_gap" }
+    },
+    "edge_fuzz.md": {
+      "malformed_yaml_no_crash": { "web": "fail_forbidden", "flutter": "fail_forbidden" },
+      "xss_javascript_link_blocked": { "web": "fail_forbidden", "flutter": "fail_forbidden" },
+      "xss_data_html_link_blocked": { "web": "fail_forbidden", "flutter": "fail_forbidden" },
+      "xss_script_tag_neutralized": { "web": "fail_forbidden", "flutter": "fail_forbidden" },
+      "xss_onerror_attr_neutralized": { "web": "fail_forbidden", "flutter": "fail_forbidden" },
+      "nested_blockquotes_10_levels": { "web": "pass", "flutter": "pass" },
+      "rtl_bidi_and_zwj_emoji": { "web": "pass", "flutter": "pass" },
+      "wide_20_column_table": { "web": "pass", "flutter": "pass" },
+      "unclosed_display_math_no_crash": { "web": "fail_forbidden", "flutter": "fail_forbidden" },
+      "unclosed_code_fence_no_crash": { "web": "fail_forbidden", "flutter": "fail_forbidden" }
+    }
+  }
+}

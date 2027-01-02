@@ -25,6 +25,7 @@ GoogleService-Info.plist
 .idea/
 
 # Flutter (apps/flutter)
+flutter_app/
 apps/flutter/.dart_tool/
 apps/flutter/.packages
 apps/flutter/build/
