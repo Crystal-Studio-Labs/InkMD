@@ -1,4 +1,4 @@
-export const INKMD_VERSION = '1.0.2';
+export const INKMD_VERSION = '1.0.4';
 
 export type ChangelogCategory = 'Added' | 'Changed' | 'Fixed' | 'Security';
 
@@ -18,12 +18,54 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.0.4',
+    date: '2027-01-01',
+    title: '9 Themes, Instant Drive Auto-Sync, Renderer Parity & Vault Hardening',
+    summary:
+      'Aligns Web with v1.0.4 across platforms, expands to 9 WCAG-accessible Light & Dark themes with Follow System mode, adds instant debounced Google Drive auto-sync with UTF-8 SHA-256 hashing and offline queueing, upgrades Markdown rendering parity, and hardens vault state & editor undo isolation.',
+    isLatest: true,
+    sections: [
+      {
+        category: 'Added',
+        items: [
+          'Added 3 new Light themes — Warm Cream, Solarized Light, and Nord Light — alongside Paper Light and the 5 Dark palettes (9 total), grouped into Light & Dark tabs with Follow System toggle.',
+          'Added ==highlight==, [[wikilinks]] opening matching vault notes, definition lists, safe sanitized raw HTML (<details>, <summary>, <kbd>, <mark>, <sub>, <sup>, <u>, tables), and Unicode/CJK outline anchors via github-slugger.',
+          'Added persistent Google Drive account metadata, silent token renewal, coalesced instant auto-sync after local save, offline pending queue flushed on reconnect/focus, and deletion tombstones.',
+          'Added non-blocking themed toast Notification Service with optional OS background alerts and independent Settings → Notifications toggles (Drive sync, App/PWA updates, OS alerts).',
+          'Added readable 760px centered preview width, configurable Line Height control in Settings, theme-matched light/dark syntax highlighting, and in-app themed rename/confirm dialogs.',
+        ],
+      },
+      {
+        category: 'Changed',
+        items: [
+          'Overhauled the header Drive control with the multi-color Google Drive logo and persistent live status badge (Drive / Syncing… / Synced / Pending / Error), plus email, last-synced timestamp, and Auto-Sync status inside the Drive modal.',
+          'Switched cross-platform sync content hashing from UTF-16 FNV-1a to UTF-8 SHA-256 matching Flutter.',
+          'Hardened TypeScript compiler strictness (noUnusedLocals, noUnusedParameters, noUncheckedIndexedAccess, noImplicitReturns, noFallthroughCasesInSwitch).',
+        ],
+      },
+      {
+        category: 'Fixed',
+        items: [
+          'Fixed React 19 concurrent updateActiveDoc race, per-document auto-save timer collisions, stale Command Palette closures, and handleCloseTab side effects.',
+          'Added per-tab CodeMirror 6 EditorState caching so undo/redo, cursor, selection, and scroll remain independent across tabs.',
+          'Cached a single IndexedDB connection, surfaced read errors instead of returning empty vaults, added 5 MB/binary file guards, distinguished picker cancel from unsupported API, and added beforeunload protection for pending saves/syncs.',
+          'Preserved inline formatting in Obsidian callout first paragraphs, made Mermaid blocks react to theme changes with 250ms debounce and bounded 50-entry LRU cache, fixed blockquote/fence task toggling, and aligned HTML export KaTeX version (0.16.47) with active theme styles.',
+        ],
+      },
+      {
+        category: 'Security',
+        items: [
+          'Sanitized raw HTML via rehype-raw + rehype-sanitize with a strict tag and attribute allowlist.',
+        ],
+      },
+    ],
+  },
+  {
     version: '1.0.2',
     date: '2026-12-17',
     title: 'Expanded Dark Palettes & Dedicated About Workspace',
     summary:
       'Introduces three additional dark themes alongside Paper Light, cleanly separates Settings from the dedicated About InkMD modal, and embeds offline release history.',
-    isLatest: true,
     sections: [
       {
         category: 'Added',

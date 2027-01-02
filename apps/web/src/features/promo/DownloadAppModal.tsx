@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X, Smartphone, Monitor, Terminal, ExternalLink, HardDrive, ShieldCheck } from 'lucide-react';
 import { INKMD_VERSION } from '../../core/changelog';
 
@@ -10,6 +10,18 @@ interface DownloadAppModalProps {
 const RELEASES_BASE = 'https://github.com/Crystal-Studio-Labs/InkMD/releases/latest';
 
 export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onClose }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
@@ -18,7 +30,10 @@ export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onCl
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-lg border border-[var(--border-color)] bg-[var(--bg-panel)] shadow-2xl overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Get InkMD Native App"
+        className="w-full max-w-lg rounded-xl border border-[var(--border-color)] bg-[var(--bg-panel)] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 py-3.5 border-b border-[var(--border-color)] bg-[var(--bg-body)]">
@@ -45,6 +60,7 @@ export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onCl
             onClick={onClose}
             className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
             title="Close"
+            aria-label="Close Download App dialog"
           >
             <X size={15} />
           </button>
@@ -57,7 +73,7 @@ export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onCl
               <div>
                 <div className="font-semibold text-[var(--heading-color)]">Direct .md File Editing</div>
                 <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                  Open, edit &amp; save local files directly with OS `.md` associations.
+                  Open, edit &amp; save local files directly with OS <code className="font-mono">.md</code> associations.
                 </p>
               </div>
             </div>
@@ -84,7 +100,7 @@ export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onCl
                 <div>
                   <div className="font-semibold text-[var(--heading-color)]">Linux (x64)</div>
                   <div className="text-[11px] text-[var(--text-muted)]">
-                    Setup Wizard (`.run`), AppImage, `.deb`, and portable `.tar.gz`
+                    Setup Wizard (<code className="font-mono">.run</code>), AppImage, <code className="font-mono">.deb</code>, and portable <code className="font-mono">.tar.gz</code>
                   </div>
                 </div>
               </div>
@@ -102,7 +118,7 @@ export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onCl
                 <div>
                   <div className="font-semibold text-[var(--heading-color)]">Windows (x64)</div>
                   <div className="text-[11px] text-[var(--text-muted)]">
-                    Setup Wizard (`Setup.exe`) and portable `.zip`
+                    Setup Wizard (<code className="font-mono">Setup.exe</code>) and portable <code className="font-mono">.zip</code>
                   </div>
                 </div>
               </div>
@@ -120,7 +136,7 @@ export const DownloadAppModal: React.FC<DownloadAppModalProps> = ({ isOpen, onCl
                 <div>
                   <div className="font-semibold text-[var(--heading-color)]">Android (APK)</div>
                   <div className="text-[11px] text-[var(--text-muted)]">
-                    Signed `arm64-v8a`, `armeabi-v7a`, `x86_64` &amp; Universal APKs
+                    Signed <code className="font-mono">arm64-v8a</code>, <code className="font-mono">armeabi-v7a</code>, <code className="font-mono">x86_64</code> &amp; Universal APKs
                   </div>
                 </div>
               </div>

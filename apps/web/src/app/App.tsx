@@ -1,13 +1,31 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback, useDeferredValue } from 'react';
 import {
   Download, FileText, ChevronRight, ChevronDown,
-  ListTree, FolderOpen, Minimize2, Cloud, Command,
+  ListTree, FolderOpen, Minimize2, Command,
   Printer, FileCode, LogOut, Copy, Palette, Settings, Info, Smartphone, X
 } from 'lucide-react';
 import { IconBtn } from '../components/IconBtn';
 import { CommandPalette, type CommandAction } from '../components/CommandPalette';
-import { getInitialTheme, applyTheme, INK_THEMES, type InkTheme } from '../core/theme';
+import { ToastContainer } from '../components/ToastContainer';
+import { ConfirmDialog } from '../components/InAppDialog';
+import {
+  getInitialTheme,
+  applyTheme,
+  INK_THEMES,
+  getFollowSystem,
+  setFollowSystem as persistFollowSystem,
+  getSystemPrefersDark,
+  resolveEffectiveTheme,
+  type InkTheme,
+} from '../core/theme';
 import { INKMD_VERSION } from '../core/changelog';
+import {
+  getNotificationPrefs,
+  saveNotificationPrefs,
+  pushNotification,
+  requestOsNotificationPermission,
+  type NotificationPrefs,
+} from '../core/notifications';
 import { SettingsModal } from '../features/settings/SettingsModal';
 import { AboutModal } from '../features/about/AboutModal';
 import { DownloadAppModal } from '../features/promo/DownloadAppModal';
@@ -27,6 +45,7 @@ import {
   saveDocument,
   deleteDocument,
   createNewDocument,
+  generateUniqueNoteTitle,
   setActiveDocumentId,
 } from '../features/vault/localStore';
 import { FilesSidebar } from '../features/vault/FilesSidebar';
@@ -35,14 +54,42 @@ import { TabBar } from '../features/vault/TabBar';
 import { exportHtmlFile, copyHtmlToClipboard } from '../features/export/exportUtils';
 import {
   getStoredDriveToken,
+  getStoredDriveAccount,
+  getPendingDriveSync,
+  setPendingDriveSync,
   clearDriveToken,
   requestDriveAuth,
   runTwoWaySync,
+  mergeSyncResults,
 } from '../features/sync/googleDriveSync';
-import { DriveConnectModal } from '../features/sync/DriveConnectModal';
+import {
+  DriveConnectModal,
+  GoogleDriveLogo,
+  type DriveSyncStatus,
+} from '../features/sync/DriveConnectModal';
+
+const MAX_LOCAL_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
+const AUTO_SYNC_DEBOUNCE_MS = 1800;
+
+async function readSafeLocalFile(file: File): Promise<string> {
+  if (file.size > MAX_LOCAL_FILE_BYTES) {
+    throw new Error(`File "${file.name}" exceeds the 5 MB limit.`);
+  }
+  const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  // Reject binary files containing NUL bytes
+  const sampleLen = Math.min(bytes.length, 8192);
+  for (let i = 0; i < sampleLen; i++) {
+    if (bytes[i] === 0) {
+      throw new Error(`"${file.name}" looks like a binary file, not UTF-8 Markdown.`);
+    }
+  }
+  return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+}
 
 const App: React.FC = () => {
   const [theme, setTheme] = useState<InkTheme>(() => getInitialTheme());
+  const [followSystem, setFollowSystem] = useState<boolean>(() => getFollowSystem());
   const [documents, setDocuments] = useState<InkDocument[]>([]);
   const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [activeDocId, setActiveDocId] = useState<string>('');
@@ -59,58 +106,226 @@ const App: React.FC = () => {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [driveModalOpen, setDriveModalOpen] = useState(false);
   const [downloadAppOpen, setDownloadAppOpen] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [confirmDeleteDoc, setConfirmDeleteDoc] = useState<InkDocument | null>(null);
   const [promoDismissed, setPromoDismissed] = useState<boolean>(
     () => localStorage.getItem('inkmd_promo_dismissed') === 'true'
   );
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
-  const [fontSize, setFontSize] = useState<number>(() => Number(localStorage.getItem('inkmd_font_size')) || 14);
+  const [fontSize, setFontSize] = useState<number>(
+    () => Number(localStorage.getItem('inkmd_font_size')) || 14
+  );
+  const [lineHeight, setLineHeight] = useState<number>(
+    () => Number(localStorage.getItem('inkmd_line_height')) || 1.75
+  );
   const [showLineNumbers, setShowLineNumbers] = useState<boolean>(
     () => localStorage.getItem('inkmd_line_numbers') !== 'false'
+  );
+  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>(() =>
+    getNotificationPrefs()
   );
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [cursor, setCursor] = useState<CursorPosition>({ line: 1, col: 1 });
   const [syncState, setSyncState] = useState<{
-    status: 'idle' | 'syncing' | 'synced' | 'error';
+    status: DriveSyncStatus;
     message?: string;
     connected: boolean;
-  }>({ status: 'idle', connected: Boolean(getStoredDriveToken()) });
+    email?: string;
+    lastSyncedAt?: string;
+  }>(() => {
+    const account = getStoredDriveAccount();
+    const hasToken = Boolean(getStoredDriveToken());
+    const connected = account.connected || hasToken;
+    const pending = getPendingDriveSync();
+    return {
+      status: pending && connected ? 'pending' : account.lastSyncedAt && connected ? 'synced' : 'idle',
+      connected,
+      email: account.email,
+      lastSyncedAt: account.lastSyncedAt,
+    };
+  });
 
   const editorRef = useRef<CodeMirrorEditorHandle>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const exportContainerRef = useRef<HTMLDivElement>(null);
   const suppressPreviewScrollRef = useRef(false);
+  const previewScrollTimerRef = useRef<number | null>(null);
   const diskHandlesRef = useRef<Map<string, any>>(new Map());
-  const autoSaveTimerRef = useRef<number | null>(null);
+  const autoSaveTimersRef = useRef<Map<string, number>>(new Map());
+  const autoSyncTimerRef = useRef<number | null>(null);
   const saveBannerTimerRef = useRef<number | null>(null);
+  const pendingSavesRef = useRef<number>(0);
+  const syncInFlightRef = useRef<boolean>(false);
+  const pendingResyncRef = useRef<boolean>(false);
+  const documentsRef = useRef<InkDocument[]>([]);
+  const tombstonesRef = useRef<InkDocument[]>([]);
+  const activeDocIdRef = useRef<string>('');
+  const syncConnectedRef = useRef<boolean>(syncState.connected);
+
+  documentsRef.current = documents;
+  activeDocIdRef.current = activeDocId;
+  syncConnectedRef.current = syncState.connected;
 
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
 
-  const handleChangeFontSize = (size: number) => {
+  useEffect(() => {
+    document.documentElement.style.setProperty('--preview-line-height', String(lineHeight));
+  }, [lineHeight]);
+
+  // Listen to OS color-scheme changes when Follow System is enabled
+  useEffect(() => {
+    if (!followSystem || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => {
+      setTheme((prev) => resolveEffectiveTheme(prev, true, e.matches));
+    };
+    setTheme((prev) => resolveEffectiveTheme(prev, true, mq.matches));
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [followSystem]);
+
+  // Listen for Service Worker background update readiness
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onControllerChange = () => {
+      pushNotification({
+        level: 'info',
+        title: 'InkMD Updated',
+        message: 'A new cached version is ready and active.',
+        category: 'appUpdates',
+      });
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    return () => {
+      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+    };
+  }, []);
+
+  // Warn before closing tab if saves or syncs are still pending
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (
+        autoSaveTimersRef.current.size > 0 ||
+        pendingSavesRef.current > 0 ||
+        syncInFlightRef.current
+      ) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
+
+  // Close Export dropdown on outside pointer click or Escape
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        exportContainerRef.current &&
+        !exportContainerRef.current.contains(e.target as Node)
+      ) {
+        setExportMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExportMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [exportMenuOpen]);
+
+  const handleToggleFollowSystem = useCallback((enabled: boolean) => {
+    setFollowSystem(enabled);
+    persistFollowSystem(enabled);
+    if (enabled) {
+      setTheme((prev) => resolveEffectiveTheme(prev, true, getSystemPrefersDark()));
+    }
+  }, []);
+
+  const handleChangeFontSize = useCallback((size: number) => {
     setFontSize(size);
     localStorage.setItem('inkmd_font_size', String(size));
-  };
+  }, []);
 
-  const handleToggleLineNumbers = () => {
+  const handleChangeLineHeight = useCallback((lh: number) => {
+    setLineHeight(lh);
+    localStorage.setItem('inkmd_line_height', String(lh));
+  }, []);
+
+  const handleToggleLineNumbers = useCallback(() => {
     setShowLineNumbers((prev) => {
       const next = !prev;
       localStorage.setItem('inkmd_line_numbers', String(next));
       return next;
     });
-  };
+  }, []);
 
-  const cycleTheme = () => {
-    const idx = INK_THEMES.findIndex((t) => t.id === theme);
-    const next = INK_THEMES[(idx + 1) % INK_THEMES.length];
-    setTheme(next.id);
-  };
+  const handleChangeNotificationPrefs = useCallback((prefs: NotificationPrefs) => {
+    setNotificationPrefs(prefs);
+    saveNotificationPrefs(prefs);
+  }, []);
+
+  const handleRequestOsAlerts = useCallback(async () => {
+    const permission = await requestOsNotificationPermission();
+    if (permission === 'granted') {
+      const next = { ...notificationPrefs, osAlerts: true };
+      setNotificationPrefs(next);
+      saveNotificationPrefs(next);
+      pushNotification({
+        level: 'success',
+        title: 'OS Alerts Enabled',
+        message: 'Background notifications will appear when this tab is hidden.',
+        category: 'general',
+      });
+    } else if (permission === 'denied') {
+      pushNotification({
+        level: 'warning',
+        title: 'Permission Blocked',
+        message: 'Allow notifications in your browser site settings to enable OS alerts.',
+        category: 'general',
+      });
+    } else {
+      pushNotification({
+        level: 'warning',
+        title: 'Not Supported',
+        message: 'This browser does not support Web Notification alerts.',
+        category: 'general',
+      });
+    }
+  }, [notificationPrefs]);
+
+  const cycleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const idx = INK_THEMES.findIndex((t) => t.id === prev);
+      return (INK_THEMES[(idx + 1) % INK_THEMES.length] ?? INK_THEMES[0]!).id;
+    });
+  }, []);
 
   useEffect(() => {
-    initializeVault().then(({ docs, activeId }) => {
+    void initializeVault().then(({ docs, tombstones, activeId, loadError }) => {
       setDocuments(docs);
+      documentsRef.current = docs;
+      tombstonesRef.current = tombstones;
       setActiveDocId(activeId);
+      activeDocIdRef.current = activeId;
       setOpenTabIds([activeId]);
+      if (loadError) {
+        pushNotification({
+          level: 'error',
+          title: 'IndexedDB Read Error',
+          message: `${loadError}. Showing fallback note without overwriting your stored vault.`,
+          category: 'general',
+          durationMs: 7000,
+        });
+      }
     });
   }, []);
 
@@ -138,68 +353,295 @@ const App: React.FC = () => {
     }
     saveBannerTimerRef.current = window.setTimeout(() => {
       setSaveMessage(null);
+      saveBannerTimerRef.current = null;
     }, 2400);
+  }, []);
+
+  const handleDriveSyncRef = useRef<(opts?: { silent?: boolean }) => Promise<void>>(
+    async () => {}
+  );
+
+  const scheduleAutoDriveSync = useCallback(() => {
+    if (!syncConnectedRef.current) return;
+    setPendingDriveSync(true);
+    setSyncState((s) =>
+      s.status === 'syncing' ? s : { ...s, status: 'pending', message: 'Pending Drive sync…' }
+    );
+    if (autoSyncTimerRef.current !== null) {
+      window.clearTimeout(autoSyncTimerRef.current);
+    }
+    autoSyncTimerRef.current = window.setTimeout(() => {
+      autoSyncTimerRef.current = null;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setSyncState((s) => ({
+          ...s,
+          status: 'pending',
+          message: 'Offline — queued for Drive sync',
+        }));
+        return;
+      }
+      void handleDriveSyncRef.current({ silent: true });
+    }, AUTO_SYNC_DEBOUNCE_MS);
   }, []);
 
   const persistDocument = useCallback(
     async (docToSave: InkDocument, manual = false) => {
-      await saveDocument(docToSave);
+      pendingSavesRef.current++;
       let wroteToDisk = false;
-      const diskHandle = diskHandlesRef.current.get(docToSave.id);
-      if (diskHandle) {
-        try {
-          const writable = await diskHandle.createWritable();
-          await writable.write(docToSave.content);
-          await writable.close();
-          wroteToDisk = true;
-        } catch {
-          if (manual) {
-            downloadFile(docToSave.content, docToSave.title || 'inkmd');
+      try {
+        await saveDocument(docToSave);
+        const diskHandle = diskHandlesRef.current.get(docToSave.id);
+        if (diskHandle) {
+          try {
+            const writable = await diskHandle.createWritable();
+            await writable.write(docToSave.content);
+            await writable.close();
+            wroteToDisk = true;
+          } catch {
+            if (manual) {
+              downloadFile(docToSave.content, docToSave.title || 'inkmd');
+            }
           }
         }
-      }
-      if (manual || wroteToDisk) {
-        showSaveFeedback(wroteToDisk ? 'Saved to disk' : 'Saved');
+        if (manual || wroteToDisk) {
+          showSaveFeedback(wroteToDisk ? 'Saved to disk' : 'Saved');
+        }
+        if (syncConnectedRef.current) {
+          scheduleAutoDriveSync();
+        }
+      } catch (err) {
+        pushNotification({
+          level: 'error',
+          title: 'Save Failed',
+          message: err instanceof Error ? err.message : 'Unable to save note locally.',
+          category: 'general',
+        });
+      } finally {
+        pendingSavesRef.current = Math.max(0, pendingSavesRef.current - 1);
       }
     },
-    [showSaveFeedback]
+    [showSaveFeedback, scheduleAutoDriveSync]
   );
 
-  const handleSaveActiveDoc = useCallback(async () => {
-    if (!activeDoc) return;
-    if (autoSaveTimerRef.current !== null) {
-      window.clearTimeout(autoSaveTimerRef.current);
-      autoSaveTimerRef.current = null;
-    }
-    await persistDocument(activeDoc, true);
-  }, [activeDoc, persistDocument]);
-
-  const updateActiveDoc = useCallback(
-    (patch: Partial<InkDocument>) => {
-      let nextUpdated: InkDocument | null = null;
-      setDocuments((prev) =>
-        prev.map((doc) => {
-          if (doc.id !== activeDocId) return doc;
-          const updated: InkDocument = {
-            ...doc,
-            ...patch,
-            updatedAt: new Date().toISOString(),
-          };
-          nextUpdated = updated;
-          return updated;
-        })
-      );
-      if (nextUpdated) {
-        const docSnapshot = nextUpdated;
-        if (autoSaveTimerRef.current !== null) {
-          window.clearTimeout(autoSaveTimerRef.current);
+  const handleDriveSync = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      const silent = opts?.silent ?? false;
+      const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+      if (!clientId) {
+        if (!silent) {
+          setSyncState({
+            status: 'error',
+            message: 'Set VITE_GOOGLE_CLIENT_ID in .env (see docs/GOOGLE_DRIVE_SETUP.md)',
+            connected: false,
+          });
+          pushNotification({
+            level: 'warning',
+            title: 'Google Drive Not Configured',
+            message: 'Set VITE_GOOGLE_CLIENT_ID in apps/web/.env to enable Drive sync.',
+            category: 'driveSync',
+          });
         }
-        autoSaveTimerRef.current = window.setTimeout(() => {
-          void persistDocument(docSnapshot, false);
-        }, 300);
+        return;
+      }
+
+      if (syncInFlightRef.current) {
+        pendingResyncRef.current = true;
+        return;
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setPendingDriveSync(true);
+        setSyncState((s) => ({
+          ...s,
+          status: 'pending',
+          message: 'Offline — queued for reconnect sync',
+        }));
+        return;
+      }
+
+      syncInFlightRef.current = true;
+      try {
+        setSyncState((s) => ({
+          ...s,
+          status: 'syncing',
+          message: 'Syncing with Google Drive…',
+        }));
+
+        let token = getStoredDriveToken();
+        let email = getStoredDriveAccount().email;
+
+        if (!token) {
+          if (silent) {
+            try {
+              const renewed = await requestDriveAuth(clientId, {
+                silent: true,
+                loginHint: email,
+              });
+              token = renewed.token;
+              email = renewed.email ?? email;
+            } catch {
+              setPendingDriveSync(true);
+              setSyncState((s) => ({
+                ...s,
+                status: 'pending',
+                message: 'Session expired — click Drive to refresh',
+              }));
+              return;
+            }
+          } else {
+            const auth = await requestDriveAuth(clientId, { loginHint: email });
+            token = auth.token;
+            email = auth.email ?? email;
+          }
+        }
+
+        const snapshotDocs = [...documentsRef.current, ...tombstonesRef.current];
+        let result;
+        try {
+          result = await runTwoWaySync(token, snapshotDocs);
+        } catch (err) {
+          if (err instanceof Error && err.message === 'AUTH_EXPIRED') {
+            if (silent) {
+              setPendingDriveSync(true);
+              setSyncState((s) => ({
+                ...s,
+                status: 'pending',
+                message: 'Session expired — click Drive to reconnect',
+              }));
+              return;
+            }
+            const refreshed = await requestDriveAuth(clientId, { loginHint: email });
+            token = refreshed.token;
+            email = refreshed.email ?? email;
+            result = await runTwoWaySync(token, snapshotDocs);
+          } else {
+            throw err;
+          }
+        }
+
+        // Purge synced tombstones from IDB
+        for (const purgedId of result.purgedTombstoneIds) {
+          await deleteDocument(purgedId).catch(() => {});
+        }
+        const purgedSet = new Set(result.purgedTombstoneIds);
+        tombstonesRef.current = tombstonesRef.current.filter((t) => !purgedSet.has(t.id));
+
+        // Merge sync output safely without clobbering mid-sync local edits
+        const mergedDocs = mergeSyncResults(
+          documentsRef.current,
+          snapshotDocs,
+          result.updatedDocs,
+          result.purgedTombstoneIds
+        );
+
+        for (const doc of mergedDocs) {
+          await saveDocument(doc).catch(() => {});
+        }
+
+        documentsRef.current = mergedDocs;
+        setDocuments(mergedDocs);
+        setSyncState({
+          status: 'synced',
+          message: result.summary,
+          connected: true,
+          email: email ?? getStoredDriveAccount().email,
+          lastSyncedAt: result.lastSyncedAt,
+        });
+
+        if (!silent || result.conflicts > 0 || result.pulled > 0) {
+          pushNotification({
+            level: result.conflicts > 0 ? 'warning' : 'success',
+            title: result.conflicts > 0 ? 'Sync Completed (Conflicts Preserved)' : 'Google Drive Synced',
+            message: result.summary,
+            category: 'driveSync',
+          });
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Drive sync failed';
+        const account = getStoredDriveAccount();
+        setSyncState({
+          status: 'error',
+          message: msg,
+          connected: account.connected || Boolean(getStoredDriveToken()),
+          email: account.email,
+          lastSyncedAt: account.lastSyncedAt,
+        });
+        pushNotification({
+          level: 'error',
+          title: 'Drive Sync Failed',
+          message: msg,
+          category: 'driveSync',
+        });
+      } finally {
+        syncInFlightRef.current = false;
+        if (pendingResyncRef.current) {
+          pendingResyncRef.current = false;
+          scheduleAutoDriveSync();
+        }
       }
     },
-    [activeDocId, persistDocument]
+    [scheduleAutoDriveSync]
+  );
+
+  handleDriveSyncRef.current = handleDriveSync;
+
+  // Flush pending offline Drive sync on reconnect / window focus
+  useEffect(() => {
+    const flushIfPending = () => {
+      if (syncConnectedRef.current && getPendingDriveSync() && navigator.onLine) {
+        void handleDriveSyncRef.current({ silent: true });
+      }
+    };
+    window.addEventListener('online', flushIfPending);
+    window.addEventListener('focus', flushIfPending);
+    return () => {
+      window.removeEventListener('online', flushIfPending);
+      window.removeEventListener('focus', flushIfPending);
+    };
+  }, []);
+
+  const handleSaveActiveDoc = useCallback(async () => {
+    const current = documentsRef.current.find((d) => d.id === activeDocIdRef.current);
+    if (!current) return;
+    const existingTimer = autoSaveTimersRef.current.get(current.id);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      autoSaveTimersRef.current.delete(current.id);
+    }
+    await persistDocument(current, true);
+  }, [persistDocument]);
+
+  // React 19 concurrent-safe doc updater with per-document auto-save timer Map
+  const updateActiveDoc = useCallback(
+    (patch: Partial<InkDocument>) => {
+      const targetId = activeDocIdRef.current;
+      if (!targetId) return;
+      const current = documentsRef.current.find((d) => d.id === targetId);
+      if (!current) return;
+
+      const updated: InkDocument = {
+        ...current,
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const nextList = documentsRef.current.map((doc) =>
+        doc.id === targetId ? updated : doc
+      );
+      documentsRef.current = nextList;
+      setDocuments(nextList);
+
+      const prevTimer = autoSaveTimersRef.current.get(targetId);
+      if (prevTimer !== undefined) {
+        window.clearTimeout(prevTimer);
+      }
+      const timerId = window.setTimeout(() => {
+        autoSaveTimersRef.current.delete(targetId);
+        void persistDocument(updated, false);
+      }, 300);
+      autoSaveTimersRef.current.set(targetId, timerId);
+    },
+    [persistDocument]
   );
 
   useEffect(() => {
@@ -216,156 +658,214 @@ const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleSaveActiveDoc]);
 
-  const handleSelectDoc = (id: string) => {
+  const handleSelectDoc = useCallback((id: string) => {
     setActiveDocId(id);
+    activeDocIdRef.current = id;
     setActiveDocumentId(id);
     setOpenTabIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-  };
+  }, []);
 
-  const handleCloseTab = (id: string) => {
-    setOpenTabIds((prev) => {
-      const next = prev.filter((t) => t !== id);
-      if (id === activeDocId && next.length > 0) {
-        setActiveDocId(next[next.length - 1]);
-        setActiveDocumentId(next[next.length - 1]);
+  // Pure tab close: no side effects inside state updaters
+  const handleCloseTab = useCallback(
+    (id: string) => {
+      const nextTabs = openTabIds.filter((t) => t !== id);
+      setOpenTabIds(nextTabs);
+      if (id === activeDocId && nextTabs.length > 0) {
+        const nextActive = nextTabs[nextTabs.length - 1]!;
+        setActiveDocId(nextActive);
+        activeDocIdRef.current = nextActive;
+        setActiveDocumentId(nextActive);
       }
-      return next;
-    });
-  };
+    },
+    [openTabIds, activeDocId]
+  );
 
-  const handleCreateDoc = async () => {
-    const newDoc = createNewDocument(`note-${documents.length + 1}`, '# New Note\n\n');
-    await saveDocument(newDoc);
-    setDocuments((prev) => [newDoc, ...prev]);
+  const handleCreateDoc = useCallback(async () => {
+    const uniqueTitle = generateUniqueNoteTitle(documentsRef.current, 'note');
+    const newDoc = createNewDocument(uniqueTitle, '# New Note\n\n');
+    await saveDocument(newDoc).catch(() => {});
+    const next = [newDoc, ...documentsRef.current];
+    documentsRef.current = next;
+    setDocuments(next);
     handleSelectDoc(newDoc.id);
-  };
+    scheduleAutoDriveSync();
+  }, [handleSelectDoc, scheduleAutoDriveSync]);
 
-  const handleRestoreWelcomeNote = async () => {
+  const handleRestoreWelcomeNote = useCallback(async () => {
     const welcomeDoc = createNewDocument('inkmd-guide', DEFAULT_WELCOME_MARKDOWN);
-    await saveDocument(welcomeDoc);
-    setDocuments((prev) => [welcomeDoc, ...prev]);
+    await saveDocument(welcomeDoc).catch(() => {});
+    const next = [welcomeDoc, ...documentsRef.current];
+    documentsRef.current = next;
+    setDocuments(next);
     handleSelectDoc(welcomeDoc.id);
-  };
+  }, [handleSelectDoc]);
 
-  const handleRenameDoc = async (id: string, nextTitle: string) => {
-    const cleanTitle = nextTitle.trim().replace(/\.md$/i, '') || 'untitled';
-    const existing = documents.find((d) => d.id === id);
-    if (!existing) return;
-    const updated: InkDocument = {
-      ...existing,
-      title: cleanTitle,
-      updatedAt: new Date().toISOString(),
-    };
-    await saveDocument(updated);
-    setDocuments((prev) => prev.map((d) => (d.id === id ? updated : d)));
-  };
+  const handleRenameDoc = useCallback(
+    async (id: string, nextTitle: string) => {
+      const cleanTitle = nextTitle.trim().replace(/\.md$/i, '') || 'untitled';
+      const existing = documentsRef.current.find((d) => d.id === id);
+      if (!existing) return;
+      const updated: InkDocument = {
+        ...existing,
+        title: cleanTitle,
+        updatedAt: new Date().toISOString(),
+      };
+      await saveDocument(updated).catch(() => {});
+      const next = documentsRef.current.map((d) => (d.id === id ? updated : d));
+      documentsRef.current = next;
+      setDocuments(next);
+      scheduleAutoDriveSync();
+    },
+    [scheduleAutoDriveSync]
+  );
 
-  const handleDeleteDoc = async (id: string) => {
-    await deleteDocument(id);
-    const remaining = documents.filter((d) => d.id !== id);
-    if (remaining.length === 0) {
-      const fallback = createNewDocument('untitled', '# Untitled\n\n');
-      await saveDocument(fallback);
-      setDocuments([fallback]);
-      setOpenTabIds([fallback.id]);
-      setActiveDocId(fallback.id);
-      setActiveDocumentId(fallback.id);
-      return;
-    }
-    setDocuments(remaining);
-    setOpenTabIds((prev) => {
-      const filtered = prev.filter((t) => t !== id);
-      return filtered.length > 0 ? filtered : [remaining[0].id];
-    });
-    if (activeDocId === id && remaining[0]) {
-      setActiveDocId(remaining[0].id);
-      setActiveDocumentId(remaining[0].id);
-    }
-  };
+  const handleDeleteDoc = useCallback(
+    async (id: string) => {
+      const pendingTimer = autoSaveTimersRef.current.get(id);
+      if (pendingTimer !== undefined) {
+        window.clearTimeout(pendingTimer);
+        autoSaveTimersRef.current.delete(id);
+      }
+      diskHandlesRef.current.delete(id);
+      editorRef.current?.evictDocState(id);
 
-  const handleOpenDiskFile = async () => {
-    const showOpenFilePicker = (window as any).showOpenFilePicker;
-    if (showOpenFilePicker) {
+      const target = documentsRef.current.find((d) => d.id === id);
+      if (target?.driveFileId) {
+        const tombstone: InkDocument = {
+          ...target,
+          deletedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        tombstonesRef.current = [...tombstonesRef.current, tombstone];
+        await saveDocument(tombstone).catch(() => {});
+        scheduleAutoDriveSync();
+      } else {
+        await deleteDocument(id).catch(() => {});
+      }
+
+      const remaining = documentsRef.current.filter((d) => d.id !== id);
+      if (remaining.length === 0) {
+        const fallback = createNewDocument('untitled', '# Untitled\n\n');
+        await saveDocument(fallback).catch(() => {});
+        documentsRef.current = [fallback];
+        setDocuments([fallback]);
+        setOpenTabIds([fallback.id]);
+        setActiveDocId(fallback.id);
+        activeDocIdRef.current = fallback.id;
+        setActiveDocumentId(fallback.id);
+        return;
+      }
+      documentsRef.current = remaining;
+      setDocuments(remaining);
+      const filteredTabs = openTabIds.filter((t) => t !== id);
+      const firstRemaining = remaining[0]!;
+      const nextTabs = filteredTabs.length > 0 ? filteredTabs : [firstRemaining.id];
+      setOpenTabIds(nextTabs);
+      if (activeDocId === id) {
+        setActiveDocId(firstRemaining.id);
+        activeDocIdRef.current = firstRemaining.id;
+        setActiveDocumentId(firstRemaining.id);
+      }
+    },
+    [openTabIds, activeDocId, scheduleAutoDriveSync]
+  );
+
+  const importFileObject = useCallback(
+    async (file: File) => {
+      try {
+        const content = await readSafeLocalFile(file);
+        const doc = createNewDocument(file.name.replace(/\.(md|markdown|mkd|mdx|txt)$/i, ''), content);
+        await saveDocument(doc).catch(() => {});
+        const next = [doc, ...documentsRef.current];
+        documentsRef.current = next;
+        setDocuments(next);
+        handleSelectDoc(doc.id);
+        showSaveFeedback(`Opened ${file.name}`);
+      } catch (err) {
+        pushNotification({
+          level: 'error',
+          title: 'Cannot Open File',
+          message: err instanceof Error ? err.message : 'Unsupported or unreadable file.',
+          category: 'general',
+        });
+      }
+    },
+    [handleSelectDoc, showSaveFeedback]
+  );
+
+  const handleOpenDiskFile = useCallback(async () => {
+    const showOpenFilePicker = (window as unknown as { showOpenFilePicker?: Function })
+      .showOpenFilePicker;
+    if (typeof showOpenFilePicker === 'function') {
       try {
         const [handle] = await showOpenFilePicker({
-          types: [{ description: 'Markdown Files', accept: { 'text/markdown': ['.md', '.markdown', '.txt'] } }],
+          types: [
+            {
+              description: 'Markdown Files',
+              accept: { 'text/markdown': ['.md', '.markdown', '.mkd', '.mdx', '.txt'] },
+            },
+          ],
         });
-        const file = await handle.getFile();
-        const content = await file.text();
-        const doc = createNewDocument(file.name.replace(/\.(md|markdown|txt)$/i, ''), content);
+        if (!handle) return;
+        const file: File = await handle.getFile();
+        const content = await readSafeLocalFile(file);
+        const doc = createNewDocument(
+          file.name.replace(/\.(md|markdown|mkd|mdx|txt)$/i, ''),
+          content
+        );
         diskHandlesRef.current.set(doc.id, handle);
-        await saveDocument(doc);
-        setDocuments((prev) => [doc, ...prev]);
+        await saveDocument(doc).catch(() => {});
+        const next = [doc, ...documentsRef.current];
+        documentsRef.current = next;
+        setDocuments(next);
         handleSelectDoc(doc.id);
         showSaveFeedback(`Opened ${file.name}`);
         return;
-      } catch {
-        // Cancelled
+      } catch (err) {
+        // User explicitly cancelled the picker — do NOT open a second fallback picker
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+        if (err instanceof Error && (err.message.includes('5 MB') || err.message.includes('binary'))) {
+          pushNotification({
+            level: 'error',
+            title: 'Cannot Open File',
+            message: err.message,
+            category: 'general',
+          });
+          return;
+        }
+        // Only fall through to <input type="file"> when API failed unexpectedly / unsupported
       }
     }
     fileInputRef.current?.click();
-  };
+  }, [handleSelectDoc, showSaveFeedback]);
 
-  const importFileObject = async (file: File) => {
-    const content = await file.text();
-    const doc = createNewDocument(file.name.replace(/\.(md|markdown|txt)$/i, ''), content);
-    await saveDocument(doc);
-    setDocuments((prev) => [doc, ...prev]);
-    handleSelectDoc(doc.id);
-  };
-
-  const handleDriveSync = async () => {
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (!clientId) {
-      setSyncState({
-        status: 'error',
-        message: 'Set VITE_GOOGLE_CLIENT_ID in .env (see docs/GOOGLE_DRIVE_SETUP.md)',
-        connected: false,
-      });
-      setTimeout(() => setSyncState((s) => ({ ...s, status: 'idle' })), 4000);
-      return;
-    }
-
-    try {
-      setSyncState((s) => ({ ...s, status: 'syncing', message: 'Syncing with Google Drive...' }));
-      let token = getStoredDriveToken();
-      if (!token) {
-        token = await requestDriveAuth(clientId);
+  const handleOpenWikilink = useCallback(
+    (target: string) => {
+      const normalized = target.trim().replace(/\.md$/i, '').toLowerCase();
+      const match = documentsRef.current.find(
+        (d) => d.title.trim().replace(/\.md$/i, '').toLowerCase() === normalized
+      );
+      if (match) {
+        handleSelectDoc(match.id);
+      } else {
+        pushNotification({
+          level: 'info',
+          title: 'Note Not Found',
+          message: `No vault note matches "[[${target}]]".`,
+          category: 'general',
+        });
       }
+    },
+    [handleSelectDoc]
+  );
 
-      let result;
-      try {
-        result = await runTwoWaySync(token, documents);
-      } catch (err) {
-        if (err instanceof Error && err.message === 'AUTH_EXPIRED') {
-          token = await requestDriveAuth(clientId);
-          result = await runTwoWaySync(token, documents);
-        } else {
-          throw err;
-        }
-      }
-
-      for (const doc of result.updatedDocs) {
-        await saveDocument(doc);
-      }
-      setDocuments(result.updatedDocs);
-      setSyncState({ status: 'synced', message: result.summary, connected: true });
-      setTimeout(() => setSyncState((s) => ({ ...s, status: 'idle' })), 3500);
-    } catch (err) {
-      setSyncState({
-        status: 'error',
-        message: err instanceof Error ? err.message : 'Drive sync failed',
-        connected: Boolean(getStoredDriveToken()),
-      });
-      setTimeout(() => setSyncState((s) => ({ ...s, status: 'idle' })), 4000);
-    }
-  };
-
-  const handleSelectHeading = (heading: HeadingItem) => {
+  const handleSelectHeading = useCallback((heading: HeadingItem) => {
     editorRef.current?.scrollToLine(heading.line);
     const target = previewRef.current?.querySelector(`#${CSS.escape(heading.slug)}`);
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  }, []);
 
   const handleEditorScrollRatio = useCallback(
     (ratio: number) => {
@@ -375,8 +875,12 @@ const App: React.FC = () => {
       if (max <= 0) return;
       suppressPreviewScrollRef.current = true;
       el.scrollTop = ratio * max;
-      window.setTimeout(() => {
+      if (previewScrollTimerRef.current !== null) {
+        window.clearTimeout(previewScrollTimerRef.current);
+      }
+      previewScrollTimerRef.current = window.setTimeout(() => {
         suppressPreviewScrollRef.current = false;
+        previewScrollTimerRef.current = null;
       }, 80);
     },
     [syncScroll]
@@ -396,12 +900,32 @@ const App: React.FC = () => {
     [updateActiveDoc]
   );
 
-  const wordCount = getWordCount(markdown);
+  const handleDisconnectDrive = useCallback(() => {
+    if (autoSyncTimerRef.current !== null) {
+      window.clearTimeout(autoSyncTimerRef.current);
+      autoSyncTimerRef.current = null;
+    }
+    clearDriveToken(true);
+    setSyncState({
+      status: 'idle',
+      connected: false,
+      message: 'Disconnected Google Drive',
+    });
+    pushNotification({
+      level: 'info',
+      title: 'Google Drive Disconnected',
+      message: 'Your local IndexedDB notes remain safe offline.',
+      category: 'driveSync',
+    });
+  }, []);
+
+  // Compute word count on deferred text to avoid heavy regex work on every keystroke
+  const wordCount = useMemo(() => getWordCount(deferredMarkdown), [deferredMarkdown]);
   const readTimeMin = Math.max(1, Math.ceil(wordCount / 200));
 
   const commandActions: CommandAction[] = useMemo(
     () => [
-      { id: 'theme-cycle', category: 'Theme', label: 'Cycle Color Theme (6 Palettes)', run: cycleTheme },
+      { id: 'theme-cycle', category: 'Theme', label: `Cycle Color Theme (${INK_THEMES.length} Palettes)`, run: cycleTheme },
       ...INK_THEMES.map((t) => ({
         id: `theme-${t.id}`,
         category: 'Theme',
@@ -410,29 +934,71 @@ const App: React.FC = () => {
       })),
       { id: 'open-settings', category: 'App', label: 'Open Settings', run: () => setSettingsOpen(true) },
       { id: 'open-about', category: 'App', label: 'About InkMD', run: () => setAboutOpen(true) },
-      { id: 'restore-guide', category: 'Vault', label: 'Load Sample Welcome Guide Note', run: handleRestoreWelcomeNote },
-      { id: 'new-note', category: 'Vault', label: 'Create New Note Tab', run: handleCreateDoc },
-      { id: 'delete-note', category: 'Vault', label: 'Delete Current Note', run: () => { if (activeDoc && window.confirm(`Delete "${activeDoc.title || 'untitled'}.md"?`)) handleDeleteDoc(activeDoc.id); } },
+      { id: 'restore-guide', category: 'Vault', label: 'Load Sample Welcome Guide Note', run: () => { void handleRestoreWelcomeNote(); } },
+      { id: 'new-note', category: 'Vault', label: 'Create New Note Tab', run: () => { void handleCreateDoc(); } },
+      {
+        id: 'delete-note',
+        category: 'Vault',
+        label: 'Delete Current Note',
+        run: () => {
+          if (activeDoc) setConfirmDeleteDoc(activeDoc);
+        },
+      },
       { id: 'toggle-vault', category: 'View', label: showFiles ? 'Hide Vault Sidebar' : 'Show Vault Sidebar', run: () => setShowFiles((v) => !v) },
       { id: 'toggle-outline', category: 'View', label: showOutline ? 'Hide Outline Sidebar' : 'Show Outline Sidebar', run: () => setShowOutline((v) => !v) },
       { id: 'mode-split', category: 'View', label: 'Switch to Split View', run: () => setViewMode('split') },
       { id: 'mode-editor', category: 'View', label: 'Switch to Editor Only', run: () => setViewMode('editor') },
       { id: 'mode-preview', category: 'View', label: 'Switch to Preview Only', run: () => setViewMode('preview') },
       { id: 'toggle-zen', category: 'View', label: zenMode ? 'Exit Zen Mode' : 'Enter Zen Mode', run: () => setZenMode((v) => !v) },
-      { id: 'open-disk', category: 'File', label: 'Open Local .md File...', run: handleOpenDiskFile },
+      { id: 'open-disk', category: 'File', label: 'Open Local .md File...', run: () => { void handleOpenDiskFile(); } },
       { id: 'save-note', category: 'File', label: 'Save Current Note', shortcut: 'Ctrl+S', run: () => { void handleSaveActiveDoc(); } },
       { id: 'get-app', category: 'App', label: 'Download Native Desktop / Android App', run: () => setDownloadAppOpen(true) },
       { id: 'export-md', category: 'Export', label: 'Export Markdown (.md)', run: () => downloadFile(markdown, filename || 'inkmd') },
       { id: 'export-html', category: 'Export', label: 'Export Styled HTML (.html)', run: () => exportHtmlFile(filename, previewRef.current) },
-      { id: 'copy-html', category: 'Export', label: 'Copy Rendered HTML', run: () => copyHtmlToClipboard(previewRef.current) },
+      { id: 'copy-html', category: 'Export', label: 'Copy Rendered HTML', run: () => { void copyHtmlToClipboard(previewRef.current); } },
       { id: 'export-pdf', category: 'Export', label: 'Print / Save as PDF', run: () => window.print() },
-      { id: 'sync-drive', category: 'Cloud', label: 'Sync with Google Drive', run: handleDriveSync },
+      { id: 'sync-drive', category: 'Cloud', label: 'Sync with Google Drive', run: () => { void handleDriveSync({ silent: false }); } },
       { id: 'insert-table', category: 'Insert', label: 'Insert Markdown Table', run: () => editorRef.current?.insertSyntax(TABLE_TEMPLATE) },
       { id: 'insert-callout', category: 'Insert', label: 'Insert Note Callout', run: () => editorRef.current?.insertSyntax('\n> [!NOTE]\n> ', '', 'Important context.') },
       { id: 'insert-mermaid', category: 'Insert', label: 'Insert Mermaid Flowchart', run: () => editorRef.current?.insertSyntax('\n```mermaid\nflowchart LR\n  A[Start] --> B[Finish]\n```\n') },
     ],
-    [theme, showFiles, showOutline, zenMode, markdown, filename, documents.length]
+    [
+      cycleTheme,
+      handleRestoreWelcomeNote,
+      handleCreateDoc,
+      handleOpenDiskFile,
+      handleSaveActiveDoc,
+      handleDriveSync,
+      activeDoc,
+      showFiles,
+      showOutline,
+      zenMode,
+      markdown,
+      filename,
+    ]
   );
+
+  const driveBadgeLabel =
+    syncState.status === 'syncing'
+      ? 'Syncing…'
+      : syncState.status === 'synced'
+      ? 'Synced'
+      : syncState.status === 'pending'
+      ? 'Pending'
+      : syncState.status === 'error'
+      ? 'Error'
+      : 'Drive';
+
+  const driveButtonClasses =
+    syncState.status === 'synced'
+      ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-600'
+      : syncState.status === 'error'
+      ? 'bg-red-500/10 border-red-500/40 text-red-500'
+      : syncState.status === 'pending'
+      ? 'bg-amber-500/10 border-amber-500/40 text-amber-600'
+      : syncState.connected
+      ? 'bg-[var(--bg-body)] border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--bg-hover)]'
+      : 'bg-[var(--bg-body)] border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]';
 
   return (
     <div
@@ -440,18 +1006,18 @@ const App: React.FC = () => {
       onDrop={(e) => {
         e.preventDefault();
         const file = e.dataTransfer.files?.[0];
-        if (file) importFileObject(file);
+        if (file) void importFileObject(file);
       }}
       className="flex flex-col h-screen overflow-hidden bg-[var(--bg-body)] text-[var(--text-primary)] font-sans selection:bg-[var(--selection)]"
     >
       <input
         ref={fileInputRef}
         type="file"
-        accept=".md,.markdown,.txt"
+        accept=".md,.markdown,.mkd,.mdx,.txt"
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) importFileObject(file);
+          if (file) void importFileObject(file);
           e.target.value = '';
         }}
       />
@@ -486,7 +1052,7 @@ const App: React.FC = () => {
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <div className="hidden lg:flex items-center text-xs text-[var(--text-muted)] gap-3 mr-1 font-mono">
               <span>{wordCount} w</span>
-              <span>{markdown.length} ch</span>
+              <span>{deferredMarkdown.length} ch</span>
               <span>~{readTimeMin}m</span>
             </div>
 
@@ -533,40 +1099,30 @@ const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDriveModalOpen(true)}
-                className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded text-xs font-medium border transition-colors ${
-                  syncState.status === 'synced'
-                    ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-500'
-                    : syncState.status === 'error'
-                    ? 'bg-red-500/10 border-red-500/40 text-red-500'
-                    : syncState.connected
-                    ? 'bg-[var(--bg-body)] border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--bg-hover)]'
-                    : 'bg-[var(--bg-body)] border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                }`}
-                title={syncState.message || 'Two-Way Sync with Google Drive'}
+                className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded text-xs font-medium border transition-colors ${driveButtonClasses}`}
+                title={syncState.message || syncState.email || 'Two-Way Sync with Google Drive'}
               >
-                <Cloud size={14} />
-                <span className="hidden sm:inline">
-                  {syncState.status === 'syncing' ? 'Syncing...' : syncState.status === 'synced' ? 'Synced' : 'Drive'}
-                </span>
+                <GoogleDriveLogo size={14} />
+                <span className="hidden sm:inline font-mono text-[11px]">{driveBadgeLabel}</span>
               </button>
               {syncState.connected && (
                 <button
                   type="button"
-                  onClick={() => {
-                    clearDriveToken();
-                    setSyncState({ status: 'idle', connected: false, message: 'Disconnected Google Drive' });
-                  }}
-                  className="ml-1 p-1.5 rounded text-[var(--text-muted)] hover:text-red-400 hover:bg-[var(--bg-hover)]"
+                  onClick={handleDisconnectDrive}
+                  className="ml-1 p-1.5 rounded text-[var(--text-muted)] hover:text-red-500 hover:bg-[var(--bg-hover)]"
                   title="Disconnect Google Drive"
+                  aria-label="Disconnect Google Drive"
                 >
                   <LogOut size={13} />
                 </button>
               )}
             </div>
 
-            <div className="relative">
+            <div className="relative" ref={exportContainerRef}>
               <button
                 type="button"
+                aria-expanded={exportMenuOpen}
+                aria-haspopup="menu"
                 onClick={() => setExportMenuOpen((v) => !v)}
                 className="flex items-center gap-1 sm:gap-1.5 bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white px-2.5 sm:px-3.5 py-1.5 rounded-[4px] text-xs font-semibold tracking-wide transition-all shadow-sm"
               >
@@ -577,19 +1133,19 @@ const App: React.FC = () => {
 
               {exportMenuOpen && (
                 <div
-                  onMouseLeave={() => setExportMenuOpen(false)}
+                  role="menu"
                   className="absolute right-0 mt-1.5 w-48 rounded-md border border-[var(--border-color)] bg-[var(--bg-panel)] shadow-xl py-1 z-30"
                 >
-                  <button type="button" onClick={() => { downloadFile(markdown, filename || 'inkmd'); setExportMenuOpen(false); }} className="w-full px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] flex items-center gap-2">
+                  <button role="menuitem" type="button" onClick={() => { downloadFile(markdown, filename || 'inkmd'); setExportMenuOpen(false); }} className="w-full px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] flex items-center gap-2">
                     <FileText size={13} /> Download Markdown (.md)
                   </button>
-                  <button type="button" onClick={() => { exportHtmlFile(filename, previewRef.current); setExportMenuOpen(false); }} className="w-full px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] flex items-center gap-2">
+                  <button role="menuitem" type="button" onClick={() => { exportHtmlFile(filename, previewRef.current); setExportMenuOpen(false); }} className="w-full px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] flex items-center gap-2">
                     <FileCode size={13} /> Export HTML (.html)
                   </button>
-                  <button type="button" onClick={() => { copyHtmlToClipboard(previewRef.current); setExportMenuOpen(false); }} className="w-full px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] flex items-center gap-2">
+                  <button role="menuitem" type="button" onClick={() => { void copyHtmlToClipboard(previewRef.current); setExportMenuOpen(false); }} className="w-full px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] flex items-center gap-2">
                     <Copy size={13} /> Copy Rendered HTML
                   </button>
-                  <button type="button" onClick={() => { setExportMenuOpen(false); window.print(); }} className="w-full px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] flex items-center gap-2">
+                  <button role="menuitem" type="button" onClick={() => { setExportMenuOpen(false); window.print(); }} className="w-full px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)] hover:text-[var(--accent)] flex items-center gap-2">
                     <Printer size={13} /> Print / Save as PDF
                   </button>
                 </div>
@@ -605,7 +1161,7 @@ const App: React.FC = () => {
           activeDocId={activeDoc?.id ?? ''}
           onSelectTab={handleSelectDoc}
           onCloseTab={handleCloseTab}
-          onCreateTab={handleCreateDoc}
+          onCreateTab={() => { void handleCreateDoc(); }}
         />
       )}
 
@@ -620,14 +1176,9 @@ const App: React.FC = () => {
           onCopy={async () => {
             await navigator.clipboard.writeText(markdown);
             setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
+            window.setTimeout(() => setCopied(false), 2000);
           }}
-          onClear={() => {
-            if (window.confirm('Clear all content in this note?')) {
-              updateActiveDoc({ content: '' });
-              editorRef.current?.focus();
-            }
-          }}
+          onClear={() => setConfirmClearOpen(true)}
           onEnterZen={() => setZenMode(true)}
         />
       )}
@@ -673,6 +1224,7 @@ const App: React.FC = () => {
             onClick={() => setZenMode(false)}
             className="no-print absolute top-3 right-3 z-30 p-2 rounded bg-[var(--bg-panel)] border border-[var(--border-color)] text-[var(--text-secondary)] hover:text-[var(--heading-color)]"
             title="Exit Zen Mode"
+            aria-label="Exit Zen Mode"
           >
             <Minimize2 size={16} />
           </button>
@@ -683,17 +1235,17 @@ const App: React.FC = () => {
             documents={documents}
             activeDocId={activeDoc?.id ?? ''}
             onSelect={handleSelectDoc}
-            onCreate={handleCreateDoc}
-            onRename={handleRenameDoc}
-            onDelete={handleDeleteDoc}
-            onOpenDiskFile={handleOpenDiskFile}
+            onCreate={() => { void handleCreateDoc(); }}
+            onRename={(id, next) => { void handleRenameDoc(id, next); }}
+            onDelete={(id) => { void handleDeleteDoc(id); }}
+            onOpenDiskFile={() => { void handleOpenDiskFile(); }}
             onClose={() => setShowFiles(false)}
           />
         )}
 
         {showOutline && !zenMode && (
           <OutlineSidebar
-            markdown={markdown}
+            markdown={deferredMarkdown}
             onSelectHeading={handleSelectHeading}
             onClose={() => setShowOutline(false)}
           />
@@ -706,9 +1258,11 @@ const App: React.FC = () => {
             </div>
             <CodeMirrorEditor
               ref={editorRef}
+              docId={activeDoc?.id ?? 'default'}
               value={markdown}
               theme={theme}
               fontSize={fontSize}
+              lineHeight={lineHeight}
               showLineNumbers={showLineNumbers}
               onChange={(val) => updateActiveDoc({ content: val })}
               onCursorChange={setCursor}
@@ -729,8 +1283,10 @@ const App: React.FC = () => {
             <MarkdownPreview
               markdown={deferredMarkdown}
               previewRef={previewRef}
+              lineHeight={lineHeight}
               onScroll={handlePreviewScroll}
               onUpdateMarkdown={handlePreviewUpdateMarkdown}
+              onOpenWikilink={handleOpenWikilink}
             />
           </section>
         )}
@@ -738,19 +1294,29 @@ const App: React.FC = () => {
 
       {!zenMode && (
         <footer className="no-print flex-none h-8 bg-[var(--bg-panel)] border-t border-[var(--border-color)] flex items-center justify-between px-4 text-[11px] text-[var(--text-muted)] font-mono">
-          <div className="flex items-center gap-4">
-            <span>Ln {cursor.line}, Col {cursor.col}</span>
-            <span className="hidden sm:inline">UTF-8</span>
+          <div className="flex items-center gap-4 min-w-0">
+            <span className="shrink-0">Ln {cursor.line}, Col {cursor.col}</span>
+            <span className="hidden sm:inline shrink-0">UTF-8</span>
             {saveMessage && (
-              <span className="text-emerald-500">{saveMessage}</span>
+              <span className="text-emerald-500 shrink-0">{saveMessage}</span>
             )}
             {syncState.message && (
-              <span className={syncState.status === 'error' ? 'text-red-400' : syncState.status === 'synced' ? 'text-emerald-400' : 'text-[var(--accent)]'}>
+              <span
+                className={`truncate ${
+                  syncState.status === 'error'
+                    ? 'text-red-500'
+                    : syncState.status === 'synced'
+                    ? 'text-emerald-500'
+                    : syncState.status === 'pending'
+                    ? 'text-amber-500'
+                    : 'text-[var(--accent)]'
+                }`}
+              >
                 {syncState.message}
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1 opacity-75 hover:opacity-100 transition-opacity">
+          <div className="flex items-center gap-1 opacity-75 hover:opacity-100 transition-opacity shrink-0">
             <a href="https://github.com/Crystal-Studio-Labs" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--heading-color)] transition-colors">
               Crystal Studio Labs
             </a>
@@ -762,21 +1328,59 @@ const App: React.FC = () => {
         </footer>
       )}
 
+      <ToastContainer />
+
+      <ConfirmDialog
+        isOpen={confirmClearOpen}
+        title="Clear Editor"
+        message="Clear all content in this note? You can still undo with Ctrl+Z."
+        confirmLabel="Clear"
+        destructive
+        onConfirm={() => {
+          updateActiveDoc({ content: '' });
+          setConfirmClearOpen(false);
+          editorRef.current?.focus();
+        }}
+        onCancel={() => setConfirmClearOpen(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmDeleteDoc !== null}
+        title="Delete Note"
+        message={`Delete "${confirmDeleteDoc?.title || 'untitled'}.md" from your vault?`}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          if (confirmDeleteDoc) {
+            void handleDeleteDoc(confirmDeleteDoc.id);
+          }
+          setConfirmDeleteDoc(null);
+        }}
+        onCancel={() => setConfirmDeleteDoc(null)}
+      />
+
       <CommandPalette isOpen={paletteOpen} onClose={() => setPaletteOpen(false)} actions={commandActions} />
       <SettingsModal
         isOpen={settingsOpen}
         theme={theme}
+        followSystem={followSystem}
         fontSize={fontSize}
+        lineHeight={lineHeight}
         showLineNumbers={showLineNumbers}
         syncScroll={syncScroll}
         docCount={documents.length}
         driveConnected={syncState.connected}
+        notificationPrefs={notificationPrefs}
         onClose={() => setSettingsOpen(false)}
         onChangeTheme={setTheme}
+        onToggleFollowSystem={handleToggleFollowSystem}
         onChangeFontSize={handleChangeFontSize}
+        onChangeLineHeight={handleChangeLineHeight}
         onToggleLineNumbers={handleToggleLineNumbers}
         onToggleSyncScroll={() => setSyncScroll((v) => !v)}
-        onRestoreWelcomeNote={handleRestoreWelcomeNote}
+        onChangeNotificationPrefs={handleChangeNotificationPrefs}
+        onRequestOsAlerts={() => { void handleRequestOsAlerts(); }}
+        onRestoreWelcomeNote={() => { void handleRestoreWelcomeNote(); }}
         onOpenDriveSync={() => setDriveModalOpen(true)}
       />
       <DownloadAppModal
@@ -792,14 +1396,14 @@ const App: React.FC = () => {
         isOpen={driveModalOpen}
         connected={syncState.connected}
         syncStatus={syncState.status}
+        email={syncState.email}
+        lastSyncedAt={syncState.lastSyncedAt}
+        autoSyncEnabled={syncState.connected}
         message={syncState.message}
         hasClientId={Boolean(import.meta.env.VITE_GOOGLE_CLIENT_ID)}
         onClose={() => setDriveModalOpen(false)}
-        onSync={handleDriveSync}
-        onDisconnect={() => {
-          clearDriveToken();
-          setSyncState({ status: 'idle', connected: false, message: 'Disconnected Google Drive' });
-        }}
+        onSync={() => { void handleDriveSync({ silent: false }); }}
+        onDisconnect={handleDisconnectDrive}
       />
     </div>
   );

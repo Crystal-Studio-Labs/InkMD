@@ -18,7 +18,7 @@ describe('reconcileDocuments (two-way Google Drive sync)', () => {
   it('uploads new local docs missing on Drive', () => {
     const ops = reconcileDocuments([makeDoc()], []);
     expect(ops).toHaveLength(1);
-    expect(ops[0].type).toBe('upload-new');
+    expect(ops[0]?.type).toBe('upload-new');
   });
 
   it('downloads remote-only markdown files', () => {
@@ -29,7 +29,7 @@ describe('reconcileDocuments (two-way Google Drive sync)', () => {
     };
     const ops = reconcileDocuments([], [remote]);
     expect(ops).toHaveLength(1);
-    expect(ops[0].type).toBe('download-new');
+    expect(ops[0]?.type).toBe('download-new');
   });
 
   it('pushes when local changed after last sync and remote did not', () => {
@@ -46,7 +46,7 @@ describe('reconcileDocuments (two-way Google Drive sync)', () => {
       modifiedTime: '2026-12-01T10:00:00.000Z',
     };
     const ops = reconcileDocuments([doc], [remote]);
-    expect(ops[0].type).toBe('upload-update');
+    expect(ops[0]?.type).toBe('upload-update');
   });
 
   it('pulls when remote changed after last sync and local did not', () => {
@@ -64,7 +64,7 @@ describe('reconcileDocuments (two-way Google Drive sync)', () => {
       modifiedTime: '2026-12-01T15:00:00.000Z',
     };
     const ops = reconcileDocuments([doc], [remote]);
-    expect(ops[0].type).toBe('download-update');
+    expect(ops[0]?.type).toBe('download-update');
   });
 
   it('creates a conflict copy when both local and remote edited independently', () => {
@@ -81,6 +81,6 @@ describe('reconcileDocuments (two-way Google Drive sync)', () => {
       modifiedTime: '2026-12-01T13:00:00.000Z',
     };
     const ops = reconcileDocuments([doc], [remote]);
-    expect(ops[0].type).toBe('conflict-keep-both');
+    expect(ops[0]?.type).toBe('conflict-keep-both');
   });
 });

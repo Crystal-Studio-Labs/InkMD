@@ -1,37 +1,12 @@
-export const insertMarkdownSyntax = (
-  textarea: HTMLTextAreaElement,
-  prefix: string,
-  suffix: string = '',
-  placeholder: string = ''
-) => {
-  const start = textarea.selectionStart;
-  const end = textarea.selectionEnd;
-  const text = textarea.value;
-  
-  const selectedText = text.substring(start, end);
-  const textToInsert = selectedText || placeholder;
-  
-  const newText = text.substring(0, start) + prefix + textToInsert + suffix + text.substring(end);
-  
-  const newSelectionStart = start + prefix.length;
-  const newSelectionEnd = newSelectionStart + textToInsert.length;
-
-  return {
-    newText,
-    newSelectionStart,
-    newSelectionEnd
-  };
-};
-
 export const downloadFile = (content: string, filename: string) => {
   const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  
+
   const safeFilename = filename.endsWith('.md') ? filename : `${filename}.md`;
   link.download = safeFilename;
-  
+
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

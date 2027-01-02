@@ -1,7 +1,7 @@
-import React from 'react';
-import { ShieldCheck, RefreshCw, LogOut, X } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { ShieldCheck, RefreshCw, LogOut, X, Clock, User, Zap } from 'lucide-react';
 
-const GoogleDriveLogo: React.FC<{ size?: number }> = ({ size = 22 }) => (
+export const GoogleDriveLogo: React.FC<{ size?: number }> = ({ size = 22 }) => (
   <svg
     width={size}
     height={size}
@@ -36,10 +36,15 @@ const GoogleDriveLogo: React.FC<{ size?: number }> = ({ size = 22 }) => (
   </svg>
 );
 
+export type DriveSyncStatus = 'idle' | 'syncing' | 'synced' | 'pending' | 'error';
+
 interface DriveConnectModalProps {
   isOpen: boolean;
   connected: boolean;
-  syncStatus: 'idle' | 'syncing' | 'synced' | 'error';
+  syncStatus: DriveSyncStatus;
+  email?: string;
+  lastSyncedAt?: string;
+  autoSyncEnabled?: boolean;
   message?: string;
   hasClientId: boolean;
   onClose: () => void;
@@ -51,13 +56,32 @@ export const DriveConnectModal: React.FC<DriveConnectModalProps> = ({
   isOpen,
   connected,
   syncStatus,
+  email,
+  lastSyncedAt,
+  autoSyncEnabled = true,
   message,
   hasClientId,
   onClose,
   onSync,
   onDisconnect,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
+
+  const formattedLastSynced = lastSyncedAt
+    ? new Date(lastSyncedAt).toLocaleString()
+    : 'Never';
 
   return (
     <div
@@ -65,7 +89,10 @@ export const DriveConnectModal: React.FC<DriveConnectModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-lg border border-[var(--border-color)] bg-[var(--bg-panel)] shadow-2xl overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Google Drive Sync"
+        className="w-full max-w-md rounded-xl border border-[var(--border-color)] bg-[var(--bg-panel)] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 py-3.5 border-b border-[var(--border-color)] bg-[var(--bg-body)]">
@@ -89,7 +116,7 @@ export const DriveConnectModal: React.FC<DriveConnectModalProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-[var(--text-muted)]">
-                Two-way Markdown vault backup
+                Two-way SHA-256 Markdown vault backup
               </p>
             </div>
           </div>
@@ -98,25 +125,67 @@ export const DriveConnectModal: React.FC<DriveConnectModalProps> = ({
             onClick={onClose}
             className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
             title="Close"
+            aria-label="Close Google Drive Sync"
           >
             <X size={15} />
           </button>
         </div>
 
         <div className="p-5 space-y-4 text-xs text-[var(--text-secondary)]">
+          {connected && (
+            <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-body)] p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)]">
+                  <User size={13} /> Account
+                </span>
+                <span className="font-mono text-[var(--text-primary)] truncate">
+                  {email || 'Google Account connected'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)]">
+                  <Clock size={13} /> Last synced
+                </span>
+                <span className="font-mono text-[var(--text-primary)]">{formattedLastSynced}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)]">
+                  <Zap size={13} /> Auto-Sync
+                </span>
+                <span
+                  className={`font-mono text-[11px] font-semibold ${
+                    autoSyncEnabled ? 'text-emerald-500' : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  {autoSyncEnabled
+                    ? syncStatus === 'pending'
+                      ? 'Pending reconnect…'
+                      : 'Active (debounced 1.8s)'
+                    : 'Manual only'}
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="rounded-md border border-[var(--border-color)] bg-[var(--bg-body)] p-3 flex items-start gap-2.5">
             <ShieldCheck size={18} className="text-emerald-500 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <div className="font-semibold text-[var(--heading-color)]">Least-Privilege Privacy (`drive.file`)</div>
+              <div className="font-semibold text-[var(--heading-color)]">
+                Least-Privilege Privacy (<code className="font-mono">drive.file</code>)
+              </div>
               <p className="leading-relaxed">
-                InkMD only accesses `.md` files inside its own dedicated <code className="text-[var(--accent)]">InkMD/</code> folder on your Google Drive. Your other Drive files are never visible or accessible.
+                InkMD only accesses <code className="font-mono">.md</code> files inside its own dedicated{' '}
+                <code className="text-[var(--accent)]">InkMD/</code> folder on your Google Drive. Your
+                other Drive files are never visible or accessible.
               </p>
             </div>
           </div>
 
           {!hasClientId && (
             <div className="rounded-md border border-[var(--accent)]/40 bg-[var(--accent)]/10 p-3 text-[var(--accent)]">
-              Set <code className="font-mono">VITE_GOOGLE_CLIENT_ID</code> in <code className="font-mono">apps/web/.env</code> to enable Google OAuth sign-in on self-hosted instances.
+              Set <code className="font-mono">VITE_GOOGLE_CLIENT_ID</code> in{' '}
+              <code className="font-mono">apps/web/.env</code> to enable Google OAuth sign-in on
+              self-hosted instances.
             </div>
           )}
 
@@ -124,9 +193,11 @@ export const DriveConnectModal: React.FC<DriveConnectModalProps> = ({
             <div
               className={`rounded-md border p-2.5 font-mono ${
                 syncStatus === 'error'
-                  ? 'border-red-500/40 bg-red-500/10 text-red-400'
+                  ? 'border-red-500/40 bg-red-500/10 text-red-500'
                   : syncStatus === 'synced'
-                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500'
+                  : syncStatus === 'pending'
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-500'
                   : 'border-[var(--border-color)] bg-[var(--bg-body)] text-[var(--text-primary)]'
               }`}
             >
@@ -139,7 +210,7 @@ export const DriveConnectModal: React.FC<DriveConnectModalProps> = ({
               <button
                 type="button"
                 onClick={onDisconnect}
-                className="flex items-center gap-1.5 px-3 py-2 rounded border border-red-500/30 text-red-400 hover:bg-red-500/10 font-medium transition-colors"
+                className="flex items-center gap-1.5 px-3 py-2 rounded border border-red-500/30 text-red-500 hover:bg-red-500/10 font-medium transition-colors"
               >
                 <LogOut size={13} />
                 <span>Disconnect</span>

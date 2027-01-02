@@ -5,36 +5,53 @@ import {
   Palette,
   Type,
   FolderKanban,
+  Bell,
   History,
   Check,
   FilePlus2,
   Cloud,
   Database,
   Keyboard,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react';
-import { INK_THEMES, type InkTheme } from '../../core/theme';
+import {
+  DARK_THEMES,
+  INK_THEMES,
+  LIGHT_THEMES,
+  type InkTheme,
+} from '../../core/theme';
 import {
   CHANGELOG_ENTRIES,
   INKMD_VERSION,
   type ChangelogCategory,
 } from '../../core/changelog';
+import type { NotificationPrefs } from '../../core/notifications';
 
-export type SettingsTab = 'appearance' | 'editor' | 'workspace' | 'changelog';
+export type SettingsTab = 'appearance' | 'editor' | 'workspace' | 'notifications' | 'changelog';
 
 interface SettingsModalProps {
   isOpen: boolean;
   theme: InkTheme;
+  followSystem?: boolean;
   fontSize: number;
+  lineHeight?: number;
   showLineNumbers: boolean;
   syncScroll: boolean;
   docCount: number;
   driveConnected?: boolean;
+  notificationPrefs?: NotificationPrefs;
   initialTab?: SettingsTab;
   onClose: () => void;
   onChangeTheme: (theme: InkTheme) => void;
+  onToggleFollowSystem?: (enabled: boolean) => void;
   onChangeFontSize: (size: number) => void;
+  onChangeLineHeight?: (lh: number) => void;
   onToggleLineNumbers: () => void;
   onToggleSyncScroll: () => void;
+  onChangeNotificationPrefs?: (prefs: NotificationPrefs) => void;
+  onRequestOsAlerts?: () => void;
   onRestoreWelcomeNote: () => void;
   onOpenDriveSync?: () => void;
 }
@@ -43,40 +60,58 @@ const TABS: Array<{ id: SettingsTab; label: string; icon: React.ReactNode }> = [
   { id: 'appearance', label: 'Appearance', icon: <Palette size={15} /> },
   { id: 'editor', label: 'Editor', icon: <Type size={15} /> },
   { id: 'workspace', label: 'Workspace', icon: <FolderKanban size={15} /> },
+  { id: 'notifications', label: 'Notifications', icon: <Bell size={15} /> },
   { id: 'changelog', label: 'Changelog', icon: <History size={15} /> },
 ];
 
 const CATEGORY_BADGE_STYLES: Record<ChangelogCategory, string> = {
   Added: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-500',
-  Changed: 'border-sky-500/35 bg-sky-500/10 text-sky-400',
+  Changed: 'border-sky-500/35 bg-sky-500/10 text-sky-500',
   Fixed: 'border-amber-500/35 bg-amber-500/10 text-amber-500',
-  Security: 'border-purple-500/35 bg-purple-500/10 text-purple-400',
+  Security: 'border-purple-500/35 bg-purple-500/10 text-purple-500',
+};
+
+const DEFAULT_NOTIF_PREFS: NotificationPrefs = {
+  driveSync: true,
+  appUpdates: true,
+  osAlerts: false,
 };
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   theme,
+  followSystem = false,
   fontSize,
+  lineHeight = 1.75,
   showLineNumbers,
   syncScroll,
   docCount,
   driveConnected = false,
+  notificationPrefs = DEFAULT_NOTIF_PREFS,
   initialTab = 'appearance',
   onClose,
   onChangeTheme,
+  onToggleFollowSystem,
   onChangeFontSize,
+  onChangeLineHeight,
   onToggleLineNumbers,
   onToggleSyncScroll,
+  onChangeNotificationPrefs,
+  onRequestOsAlerts,
   onRestoreWelcomeNote,
   onOpenDriveSync,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
+  const [themeGroup, setThemeGroup] = useState<'light' | 'dark'>(() =>
+    DARK_THEMES.some((t) => t.id === theme) ? 'dark' : 'light'
+  );
 
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
+      setThemeGroup(DARK_THEMES.some((t) => t.id === theme) ? 'dark' : 'light');
     }
-  }, [isOpen, initialTab]);
+  }, [isOpen, initialTab, theme]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -92,7 +127,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   if (!isOpen) return null;
 
-  const activeThemeMeta = INK_THEMES.find((t) => t.id === theme) ?? INK_THEMES[0];
+  const activeThemeMeta = INK_THEMES.find((t) => t.id === theme) ?? INK_THEMES[0]!;
+  const displayedThemes = themeGroup === 'light' ? LIGHT_THEMES : DARK_THEMES;
 
   return (
     <div
@@ -188,7 +224,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {activeThemeMeta.label}
               </div>
               <div>
-                {fontSize}px · {activeThemeMeta.isDark ? 'Dark' : 'Light'}
+                {fontSize}px · {lineHeight.toFixed(2)} · {activeThemeMeta.isDark ? 'Dark' : 'Light'}
               </div>
             </div>
           </aside>
@@ -203,7 +239,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       Color Themes
                     </h2>
                     <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                      Paper Light is the crisp default light workspace, paired with five curated dark palettes.
+                      Choose from {LIGHT_THEMES.length} Light and {DARK_THEMES.length} Dark WCAG AA palettes.
                     </p>
                   </div>
                   <span className="px-2 py-0.5 rounded border border-[var(--border-color)] bg-[var(--bg-body)] font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
@@ -211,8 +247,66 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </span>
                 </div>
 
+                {/* Follow System Toggle */}
+                <label className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-body)] p-3.5 flex items-center justify-between gap-4 cursor-pointer hover:bg-[var(--bg-hover)] transition-colors">
+                  <div className="flex items-center gap-2.5">
+                    <Monitor size={15} className="text-[var(--accent)] shrink-0" />
+                    <div>
+                      <div className="font-semibold text-[var(--heading-color)]">
+                        Follow System Theme
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                        Automatically switch between your preferred Light &amp; Dark palettes using OS appearance
+                      </div>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    aria-label="Follow System Theme"
+                    checked={followSystem}
+                    onChange={(e) => onToggleFollowSystem?.(e.target.checked)}
+                    className="accent-[var(--accent)] w-4 h-4 shrink-0"
+                  />
+                </label>
+
+                {/* Light / Dark Theme Group Tabs */}
+                <div
+                  role="tablist"
+                  aria-label="Theme polarity"
+                  className="inline-flex rounded-lg border border-[var(--border-color)] bg-[var(--bg-body)] p-1 gap-1"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={themeGroup === 'light'}
+                    onClick={() => setThemeGroup('light')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                      themeGroup === 'light'
+                        ? 'bg-[var(--accent)] text-white shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                  >
+                    <Sun size={13} />
+                    <span>Light ({LIGHT_THEMES.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={themeGroup === 'dark'}
+                    onClick={() => setThemeGroup('dark')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                      themeGroup === 'dark'
+                        ? 'bg-[var(--accent)] text-white shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                  >
+                    <Moon size={13} />
+                    <span>Dark ({DARK_THEMES.length})</span>
+                  </button>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {INK_THEMES.map((t) => {
+                  {displayedThemes.map((t) => {
                     const active = t.id === theme;
                     return (
                       <button
@@ -269,7 +363,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     Editor Behavior
                   </h2>
                   <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                    Configure typography, gutter visibility, and split-pane scrolling.
+                    Configure typography, line spacing, gutter visibility, and split-pane scrolling.
                   </p>
                 </div>
 
@@ -300,6 +394,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         className="flex-1 accent-[var(--accent)]"
                       />
                       <span className="text-[10px] font-mono text-[var(--text-muted)]">20</span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-body)] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="font-semibold text-[var(--heading-color)]">
+                          Line Height
+                        </div>
+                        <div className="text-[11px] text-[var(--text-muted)]">
+                          Adjust comfortable reading spacing in editor &amp; preview (1.40 – 2.10)
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded border border-[var(--border-color)] bg-[var(--bg-panel)] font-mono text-[var(--accent)] font-semibold">
+                        {lineHeight.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 pt-1">
+                      <span className="text-[10px] font-mono text-[var(--text-muted)]">1.4</span>
+                      <input
+                        type="range"
+                        aria-label="Line Height"
+                        min={1.4}
+                        max={2.1}
+                        step={0.05}
+                        value={lineHeight}
+                        onChange={(e) => onChangeLineHeight?.(Number(e.target.value))}
+                        className="flex-1 accent-[var(--accent)]"
+                      />
+                      <span className="text-[10px] font-mono text-[var(--text-muted)]">2.1</span>
                     </div>
                   </div>
 
@@ -417,6 +541,91 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <span>Manage Drive Sync</span>
                     </button>
                   )}
+                </div>
+              </section>
+            )}
+
+            {activeTab === 'notifications' && (
+              <section className="space-y-4">
+                <div>
+                  <h2 className="text-sm font-semibold text-[var(--heading-color)]">
+                    Notifications
+                  </h2>
+                  <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                    Control non-blocking in-app toast alerts and optional background browser notifications.
+                  </p>
+                </div>
+
+                <div className="space-y-3">
+                  <label className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-body)] p-4 flex items-center justify-between gap-4 cursor-pointer hover:bg-[var(--bg-hover)] transition-colors">
+                    <div>
+                      <div className="font-semibold text-[var(--heading-color)]">
+                        Drive Sync Alerts
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                        Show subtle toasts when background Google Drive sync succeeds, queues offline, or hits an error
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={notificationPrefs.driveSync}
+                      onChange={(e) =>
+                        onChangeNotificationPrefs?.({
+                          ...notificationPrefs,
+                          driveSync: e.target.checked,
+                        })
+                      }
+                      className="accent-[var(--accent)] w-4 h-4 shrink-0"
+                    />
+                  </label>
+
+                  <label className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-body)] p-4 flex items-center justify-between gap-4 cursor-pointer hover:bg-[var(--bg-hover)] transition-colors">
+                    <div>
+                      <div className="font-semibold text-[var(--heading-color)]">
+                        App / PWA Updates
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                        Notify quietly when a newer cached version of InkMD Web is ready in the background
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={notificationPrefs.appUpdates}
+                      onChange={(e) =>
+                        onChangeNotificationPrefs?.({
+                          ...notificationPrefs,
+                          appUpdates: e.target.checked,
+                        })
+                      }
+                      className="accent-[var(--accent)] w-4 h-4 shrink-0"
+                    />
+                  </label>
+
+                  <label className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-body)] p-4 flex items-center justify-between gap-4 cursor-pointer hover:bg-[var(--bg-hover)] transition-colors">
+                    <div>
+                      <div className="font-semibold text-[var(--heading-color)]">
+                        OS Background Alerts
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                        Use the Web Notification API only when this tab is hidden in the background
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={notificationPrefs.osAlerts}
+                      onChange={(e) => {
+                        if (e.target.checked && onRequestOsAlerts) {
+                          onRequestOsAlerts();
+                        } else {
+                          onChangeNotificationPrefs?.({
+                            ...notificationPrefs,
+                            osAlerts: e.target.checked,
+                          });
+                        }
+                      }}
+                      className="accent-[var(--accent)] w-4 h-4 shrink-0"
+                    />
+                  </label>
                 </div>
               </section>
             )}

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { FolderOpen, Plus, Trash2, FileText, X, Upload, Search, Pencil } from 'lucide-react';
 import type { InkDocument } from './localStore';
+import { ConfirmDialog, PromptDialog } from '../../components/InAppDialog';
 
 interface FilesSidebarProps {
   documents: InkDocument[];
@@ -24,12 +25,18 @@ export const FilesSidebar: React.FC<FilesSidebarProps> = ({
   onClose,
 }) => {
   const [search, setSearch] = useState('');
+  const [renamingDoc, setRenamingDoc] = useState<InkDocument | null>(null);
+  const [deletingDoc, setDeletingDoc] = useState<InkDocument | null>(null);
 
-  const filtered = documents.filter(
-    (d) =>
-      d.title.toLowerCase().includes(search.toLowerCase()) ||
-      d.content.toLowerCase().includes(search.toLowerCase())
-  );
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return documents;
+    return documents.filter(
+      (d) =>
+        d.title.toLowerCase().includes(q) ||
+        d.content.toLowerCase().includes(q)
+    );
+  }, [documents, search]);
 
   return (
     <aside className="no-print w-64 shrink-0 border-r border-[var(--border-color)] bg-[var(--bg-panel)] flex flex-col h-full">
@@ -44,6 +51,7 @@ export const FilesSidebar: React.FC<FilesSidebarProps> = ({
             onClick={onOpenDiskFile}
             className="p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--heading-color)]"
             title="Open Local .md File"
+            aria-label="Open Local .md File"
           >
             <Upload size={14} />
           </button>
@@ -52,6 +60,7 @@ export const FilesSidebar: React.FC<FilesSidebarProps> = ({
             onClick={onCreate}
             className="p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--accent)]"
             title="New Note"
+            aria-label="New Note"
           >
             <Plus size={15} />
           </button>
@@ -60,6 +69,7 @@ export const FilesSidebar: React.FC<FilesSidebarProps> = ({
             onClick={onClose}
             className="p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--heading-color)]"
             title="Close Vault"
+            aria-label="Close Vault"
           >
             <X size={14} />
           </button>
@@ -111,11 +121,11 @@ export const FilesSidebar: React.FC<FilesSidebarProps> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      const next = window.prompt('Rename note:', doc.title);
-                      if (next && next.trim()) onRename(doc.id, next.trim());
+                      setRenamingDoc(doc);
                     }}
                     className="p-1.5 rounded hover:bg-[var(--bg-body)] text-[var(--text-muted)] hover:text-[var(--heading-color)] transition-colors"
                     title="Rename Note"
+                    aria-label={`Rename ${doc.title || 'untitled'}.md`}
                   >
                     <Pencil size={12} />
                   </button>
@@ -123,12 +133,11 @@ export const FilesSidebar: React.FC<FilesSidebarProps> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      if (window.confirm(`Delete "${doc.title || 'untitled'}.md"?`)) {
-                        onDelete(doc.id);
-                      }
+                      setDeletingDoc(doc);
                     }}
                     className="p-1.5 rounded hover:bg-[var(--bg-body)] text-[var(--text-muted)] hover:text-red-500 transition-colors"
                     title="Delete Note"
+                    aria-label={`Delete ${doc.title || 'untitled'}.md`}
                   >
                     <Trash2 size={12} />
                   </button>
@@ -138,6 +147,37 @@ export const FilesSidebar: React.FC<FilesSidebarProps> = ({
           })
         )}
       </div>
+
+      <PromptDialog
+        isOpen={renamingDoc !== null}
+        title="Rename Note"
+        label="New filename (without .md)"
+        initialValue={renamingDoc?.title ?? ''}
+        placeholder="note-title"
+        submitLabel="Rename"
+        onSubmit={(next) => {
+          if (renamingDoc) {
+            onRename(renamingDoc.id, next);
+          }
+          setRenamingDoc(null);
+        }}
+        onCancel={() => setRenamingDoc(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={deletingDoc !== null}
+        title="Delete Note"
+        message={`Delete "${deletingDoc?.title || 'untitled'}.md" from your vault?`}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          if (deletingDoc) {
+            onDelete(deletingDoc.id);
+          }
+          setDeletingDoc(null);
+        }}
+        onCancel={() => setDeletingDoc(null)}
+      />
     </aside>
   );
 };

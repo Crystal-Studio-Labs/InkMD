@@ -179,7 +179,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                 </div>
                 <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
                   Built on CodeMirror 6, remark/rehype GFM pipelines, KaTeX math typesetting, lazy Mermaid
-                  SVG diagrams, Obsidian callouts, and Paper Light plus five dark themes.
+                  SVG diagrams, Obsidian callouts, and 9 WCAG AA themes (4 Light + 5 Dark).
                 </p>
               </div>
 
