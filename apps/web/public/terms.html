@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terms of Service — InkMD by Crystal Studio Labs</title>
+  <meta name="description" content="Terms of Service for InkMD by Crystal Studio Labs, covering PolyForm Noncommercial 1.0.0 licensing, local and Google Drive backups, third-party terms, and warranty disclaimers." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://ink-md.vercel.app/terms" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #fafaf9;
+      --surface: #ffffff;
+      --surface-muted: #f5f5f4;
+      --border: #e7e5e4;
+      --text: #1c1917;
+      --text-muted: #57534e;
+      --accent: #ea580c;
+      --accent-soft: rgba(249, 115, 22, 0.10);
+      --accent-border: rgba(249, 115, 22, 0.30);
+      --code-bg: #f5f5f4;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.03);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0c10;
+        --surface: #13151b;
+        --surface-muted: #1a1d26;
+        --border: #272b36;
+        --text: #f3f4f6;
+        --text-muted: #a1a7b3;
+        --accent: #fb923c;
+        --accent-soft: rgba(249, 115, 22, 0.14);
+        --accent-border: rgba(249, 115, 22, 0.36);
+        --code-bg: #1c202a;
+        --shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.25);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 0.85rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+    .brand:hover { text-decoration: none; }
+    .brand svg { width: 28px; height: 28px; display: block; flex-shrink: 0; }
+    .nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem;
+    }
+    .nav a {
+      padding: 0.35rem 0.7rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+    .nav a:hover {
+      background: var(--surface-muted);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .nav a[aria-current="page"] {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+    .container {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 3.5rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2rem;
+      box-shadow: var(--shadow);
+    }
+    @media (max-width: 600px) {
+      .card { padding: 1.35rem 1.15rem; border-radius: 12px; }
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.25rem 0.7rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-bottom: 0.9rem;
+    }
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: clamp(1.75rem, 4vw, 2.35rem);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .meta {
+      color: var(--text-muted);
+      font-size: 0.92rem;
+      margin: 0 0 1.5rem;
+    }
+    .callout {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.95rem 1.15rem;
+      margin: 1.25rem 0 1.75rem;
+      font-size: 0.92rem;
+      color: var(--text-muted);
+    }
+    h2 {
+      margin: 2rem 0 0.65rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--border);
+      font-size: 1.28rem;
+      letter-spacing: -0.01em;
+    }
+    p, li { font-size: 0.97rem; }
+    ul { padding-left: 1.3rem; }
+    li { margin-bottom: 0.4rem; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.86em;
+      background: var(--code-bg);
+      padding: 0.14rem 0.38rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    blockquote {
+      margin: 0.85rem 0;
+      padding: 0.75rem 1rem;
+      border-left: 3px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 8px 8px 0;
+      font-size: 0.92rem;
+    }
+    .caps {
+      font-size: 0.92rem;
+      letter-spacing: 0.01em;
+    }
+    footer {
+      margin-top: 2.25rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.86rem;
+    }
+    footer .links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.5rem 1rem;
+      margin-top: 0.45rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+          <rect width="256" height="256" rx="48" fill="#121212"/>
+          <rect x="10" y="10" width="236" height="236" rx="40" fill="#1A1A1A" stroke="#333333" stroke-width="4"/>
+          <rect x="34" y="34" width="188" height="188" rx="28" fill="#F97316" fill-opacity="0.1" stroke="#F97316" stroke-opacity="0.45" stroke-width="3"/>
+          <path d="M68 94L104 128L68 162" stroke="#F97316" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M126 164H188" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+          <circle cx="176" cy="94" r="12" fill="#F97316"/>
+        </svg>
+        <span>InkMD</span>
+      </a>
+      <nav class="nav" aria-label="Legal navigation">
+        <a href="/">Home</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms" aria-current="page">Terms</a>
+        <a href="/dmca">DMCA</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <article class="card">
+      <div class="eyebrow">Crystal Studio Labs • Legal</div>
+      <h1>Terms of Service</h1>
+      <p class="meta">
+        <strong>Effective Date:</strong> 2027-01-02 &nbsp;•&nbsp;
+        <strong>Publisher:</strong> Crystal Studio Labs &nbsp;•&nbsp;
+        <strong>Contact:</strong> <a href="mailto:connect.crystalstudio@gmail.com">connect.crystalstudio@gmail.com</a>
+      </p>
+
+      <div class="callout">
+        <strong>Notice:</strong> These terms are a standard policy template prepared for InkMD and do not constitute formal legal advice. By using InkMD, you agree to these Terms and our <a href="/privacy">Privacy Policy</a>.
+      </div>
+
+      <h2>1. Software License — PolyForm Noncommercial 1.0.0</h2>
+      <p>InkMD is source-available software provided under the <a href="https://polyformproject.org/licenses/noncommercial/1.0.0" target="_blank" rel="noopener noreferrer">PolyForm Noncommercial License 1.0.0</a>:</p>
+      <ul>
+        <li><strong>Permitted:</strong> Personal, educational, academic, research, hobby, and other noncommercial use, modification, and sharing, provided you retain the license terms and notice below.</li>
+        <li><strong>Restricted without written permission:</strong> Commercial use, resale, bundling into paid products, hosted SaaS charging, or monetized deployments via ads, subscriptions, or paid services.</li>
+      </ul>
+      <blockquote>
+        Required Notice: Copyright (c) 2026 Crystal Studio Labs (https://github.com/Crystal-Studio-Labs/InkMD)
+      </blockquote>
+      <p>For commercial licensing inquiries, contact <a href="mailto:connect.crystalstudio@gmail.com">connect.crystalstudio@gmail.com</a>.</p>
+
+      <h2>2. Your Content &amp; Backups</h2>
+      <p><strong>You own 100% of your notes.</strong> Crystal Studio Labs claims no rights over documents you create, edit, export, or sync with InkMD, and does not host them on its servers.</p>
+      <p>Because InkMD is local-first (browser IndexedDB, local <code>.md</code> vaults, Android app storage with <code>android:allowBackup="false"</code>) and optionally syncs with your personal Google Drive, <strong>you are solely responsible for maintaining independent backups</strong> of important files. Clearing browser storage, uninstalling the app, device failure, or deleting files in Google Drive may result in permanent data loss.</p>
+
+      <h2>3. Third-Party Services &amp; Google Drive Terms</h2>
+      <p>Optional integrations and distribution channels are governed by their own respective terms:</p>
+      <ul>
+        <li><strong>Google Drive &amp; Google Identity Services:</strong> Subject to <a href="https://policies.google.com/terms" target="_blank" rel="noopener noreferrer">Google Terms of Service</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.</li>
+        <li><strong>Platforms &amp; CDNs:</strong> Vercel, GitHub Releases, Google Play Store, and Samsung Galaxy Store each apply their own terms of service.</li>
+      </ul>
+      <p>Crystal Studio Labs is not responsible for outages, policy changes, or data practices of third-party services.</p>
+
+      <h2>4. Acceptable Use</h2>
+      <ul>
+        <li>Do not misrepresent modified forks as official Crystal Studio Labs releases or misuse InkMD branding.</li>
+        <li>Do not abuse, flood, or attempt to compromise <code>ink-md.vercel.app</code>, update manifests, or repository infrastructure.</li>
+        <li>Always verify binary downloads against published <code>SHA256SUMS.txt</code> and Ed25519 signatures.</li>
+      </ul>
+
+      <h2>5. Disclaimer of Warranties ("As Is")</h2>
+      <p class="caps"><strong>TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, INKMD IS PROVIDED "AS IS" AND "AS AVAILABLE," WITHOUT WARRANTY OR CONDITION OF ANY KIND, EXPRESS, IMPLIED, OR STATUTORY, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, NON-INFRINGEMENT, OR UNINTERRUPTED, ERROR-FREE OPERATION.</strong></p>
+
+      <h2>6. Limitation of Liability</h2>
+      <p class="caps"><strong>TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, CRYSTAL STUDIO LABS AND ITS CONTRIBUTORS SHALL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, EXEMPLARY, OR PUNITIVE DAMAGES—INCLUDING LOSS OF DATA, NOTES, PROFITS, OR GOODWILL—ARISING OUT OF OR RELATING TO THESE TERMS, INKMD, OR ANY THIRD-PARTY SERVICE (INCLUDING GOOGLE DRIVE).</strong></p>
+
+      <h2>7. Changes &amp; Contact</h2>
+      <p>We may update these Terms by posting revisions here with an updated Effective Date. Questions or licensing requests: <a href="mailto:connect.crystalstudio@gmail.com">connect.crystalstudio@gmail.com</a>.</p>
+    </article>
+
+    <footer>
+      <div>© 2026–2027 Crystal Studio Labs • InkMD</div>
+      <div class="links">
+        <a href="/">Web App</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/terms">Terms of Service</a>
+        <a href="/dmca">DMCA &amp; Copyright</a>
+        <a href="https://github.com/Crystal-Studio-Labs/InkMD/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License</a>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

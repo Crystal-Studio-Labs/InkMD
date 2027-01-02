@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DMCA &amp; Copyright Policy — InkMD by Crystal Studio Labs</title>
+  <meta name="description" content="DMCA and Copyright Policy for InkMD by Crystal Studio Labs. InkMD is local-first and does not host user content on Crystal Studio Labs servers." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://ink-md.vercel.app/dmca" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #fafaf9;
+      --surface: #ffffff;
+      --surface-muted: #f5f5f4;
+      --border: #e7e5e4;
+      --text: #1c1917;
+      --text-muted: #57534e;
+      --accent: #ea580c;
+      --accent-soft: rgba(249, 115, 22, 0.10);
+      --accent-border: rgba(249, 115, 22, 0.30);
+      --code-bg: #f5f5f4;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.03);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0c10;
+        --surface: #13151b;
+        --surface-muted: #1a1d26;
+        --border: #272b36;
+        --text: #f3f4f6;
+        --text-muted: #a1a7b3;
+        --accent: #fb923c;
+        --accent-soft: rgba(249, 115, 22, 0.14);
+        --accent-border: rgba(249, 115, 22, 0.36);
+        --code-bg: #1c202a;
+        --shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.25);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 0.85rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+    .brand:hover { text-decoration: none; }
+    .brand svg { width: 28px; height: 28px; display: block; flex-shrink: 0; }
+    .nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem;
+    }
+    .nav a {
+      padding: 0.35rem 0.7rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+    .nav a:hover {
+      background: var(--surface-muted);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .nav a[aria-current="page"] {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+    .container {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 3.5rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2rem;
+      box-shadow: var(--shadow);
+    }
+    @media (max-width: 600px) {
+      .card { padding: 1.35rem 1.15rem; border-radius: 12px; }
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.25rem 0.7rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-bottom: 0.9rem;
+    }
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: clamp(1.75rem, 4vw, 2.35rem);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .meta {
+      color: var(--text-muted);
+      font-size: 0.92rem;
+      margin: 0 0 1.5rem;
+    }
+    .callout {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-radius: 12px;
+      padding: 1rem 1.15rem;
+      margin: 1.25rem 0 1.75rem;
+      font-size: 0.95rem;
+    }
+    h2 {
+      margin: 2rem 0 0.65rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--border);
+      font-size: 1.28rem;
+      letter-spacing: -0.01em;
+    }
+    p, li { font-size: 0.97rem; }
+    ul, ol { padding-left: 1.3rem; }
+    li { margin-bottom: 0.4rem; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.86em;
+      background: var(--code-bg);
+      padding: 0.14rem 0.38rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .badge-slot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-top: 1.5rem;
+      padding: 1rem 1.15rem;
+      border-radius: 12px;
+      background: var(--surface-muted);
+      border: 1px dashed var(--border);
+    }
+    .badge-slot p {
+      margin: 0;
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+    .dmca-static-badge {
+      display: inline-flex;
+      border-radius: 6px;
+      overflow: hidden;
+      line-height: 0;
+    }
+    .dmca-static-badge:hover { opacity: 0.92; text-decoration: none; }
+    footer {
+      margin-top: 2.25rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.86rem;
+    }
+    footer .links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.5rem 1rem;
+      margin-top: 0.45rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+          <rect width="256" height="256" rx="48" fill="#121212"/>
+          <rect x="10" y="10" width="236" height="236" rx="40" fill="#1A1A1A" stroke="#333333" stroke-width="4"/>
+          <rect x="34" y="34" width="188" height="188" rx="28" fill="#F97316" fill-opacity="0.1" stroke="#F97316" stroke-opacity="0.45" stroke-width="3"/>
+          <path d="M68 94L104 128L68 162" stroke="#F97316" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M126 164H188" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+          <circle cx="176" cy="94" r="12" fill="#F97316"/>
+        </svg>
+        <span>InkMD</span>
+      </a>
+      <nav class="nav" aria-label="Legal navigation">
+        <a href="/">Home</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/dmca" aria-current="page">DMCA</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <article class="card">
+      <div class="eyebrow">Crystal Studio Labs • Legal</div>
+      <h1>DMCA &amp; Copyright Policy</h1>
+      <p class="meta">
+        <strong>Effective Date:</strong> 2027-01-02 &nbsp;•&nbsp;
+        <strong>IP Contact:</strong> <a href="mailto:connect.crystalstudio@gmail.com">connect.crystalstudio@gmail.com</a>
+      </p>
+
+      <div class="callout">
+        <strong>Local-First Notice — No Hosted User Content:</strong> InkMD does <strong>not</strong> host, store, or publish user-created notes on Crystal Studio Labs servers. User documents remain on each user's device or inside their personal Google Drive (<code>drive.file</code>). Crystal Studio Labs cannot view or remove user notes.
+        <br /><small style="color: var(--text-muted);">Note: This document is a standard policy template and does not constitute formal legal advice.</small>
+      </div>
+
+      <h2>1. What This Policy Covers</h2>
+      <p>This policy handles copyright, trademark, and IP inquiries for materials controlled directly by <strong>Crystal Studio Labs</strong>:</p>
+      <ul>
+        <li>The InkMD source repository at <a href="https://github.com/Crystal-Studio-Labs/InkMD" target="_blank" rel="noopener noreferrer">github.com/Crystal-Studio-Labs/InkMD</a>;</li>
+        <li>The official site and documentation at <a href="https://ink-md.vercel.app/">ink-md.vercel.app</a>;</li>
+        <li>InkMD logos, branding, screenshots, and official release artifacts.</li>
+      </ul>
+      <p>For copyrighted material stored inside someone's personal Google Drive, please contact <strong>Google</strong> directly through Google's copyright reporting workflow.</p>
+
+      <h2>2. Submitting a Takedown Notice</h2>
+      <p>Send a written notice to <a href="mailto:connect.crystalstudio@gmail.com">connect.crystalstudio@gmail.com</a> with subject line <code>DMCA Notice — InkMD</code>, including:</p>
+      <ol>
+        <li>Identification of the copyrighted work claimed to be infringed;</li>
+        <li>Exact URL(s) or repository file path(s) of the material in question;</li>
+        <li>Your full name, mailing address, phone number, and email address;</li>
+        <li>A good-faith statement that the disputed use is not authorized by the owner, its agent, or the law;</li>
+        <li>A statement under penalty of perjury that the notice is accurate and you are authorized to act for the copyright owner;</li>
+        <li>Your physical or electronic signature.</li>
+      </ol>
+
+      <h2>3. Counter-Notice &amp; Trademarks</h2>
+      <p>If material you contributed was removed by mistake, reply to <a href="mailto:connect.crystalstudio@gmail.com">connect.crystalstudio@gmail.com</a> identifying the material, stating under penalty of perjury that removal resulted from mistake or misidentification, and providing your contact details and signature.</p>
+      <p>All third-party product names and trademarks (Google Drive, Android, Google Play, Samsung Galaxy Store, GitHub, Vercel, Windows, Linux, macOS, CodeMirror, KaTeX, Mermaid, Flutter) belong to their respective owners.</p>
+
+      <h2>4. Content Protection Status</h2>
+      <div class="badge-slot">
+        <p>
+          <strong>Static DMCA.com Protection Badge Slot</strong><br />
+          Replace <code>REPLACE_WITH_YOUR_DMCA_ID</code> with your registered DMCA.com ID. Rendered as a pure inline SVG link with zero external scripts to preserve strict CSP.
+        </p>
+        <!-- DMCA.com Protection Status (static SVG link — no external helper script) -->
+        <a
+          class="dmca-static-badge"
+          href="https://www.dmca.com/Protection/Status.aspx?ID=REPLACE_WITH_YOUR_DMCA_ID"
+          title="DMCA.com Protection Status"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="144" height="28" viewBox="0 0 144 28" role="img" aria-label="DMCA Protected">
+            <rect width="144" height="28" rx="4" fill="#18181b"/>
+            <rect x="0.75" y="0.75" width="142.5" height="26.5" rx="3.25" fill="none" stroke="#3f3f46" stroke-width="1.5"/>
+            <rect width="58" height="28" rx="4" fill="#16a34a"/>
+            <rect x="54" width="4" height="28" fill="#16a34a"/>
+            <text x="29" y="18" text-anchor="middle" fill="#ffffff" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" letter-spacing="0.06em">DMCA</text>
+            <text x="101" y="18" text-anchor="middle" fill="#f4f4f5" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" letter-spacing="0.03em">PROTECTED</text>
+          </svg>
+        </a>
+      </div>
+    </article>
+
+    <footer>
+      <div>© 2026–2027 Crystal Studio Labs • InkMD</div>
+      <div class="links">
+        <a href="/">Web App</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/terms">Terms of Service</a>
+        <a href="/dmca">DMCA &amp; Copyright</a>
+        <a href="https://github.com/Crystal-Studio-Labs/InkMD/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">License</a>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

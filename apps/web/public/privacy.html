@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — InkMD by Crystal Studio Labs</title>
+  <meta name="description" content="Privacy Policy for InkMD, the local-first Markdown editor by Crystal Studio Labs. Zero central note database, zero ads or telemetry, scoped Google Drive drive.file sync." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://ink-md.vercel.app/privacy" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #fafaf9;
+      --surface: #ffffff;
+      --surface-muted: #f5f5f4;
+      --border: #e7e5e4;
+      --text: #1c1917;
+      --text-muted: #57534e;
+      --accent: #ea580c;
+      --accent-soft: rgba(249, 115, 22, 0.10);
+      --accent-border: rgba(249, 115, 22, 0.30);
+      --code-bg: #f5f5f4;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.03);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0c10;
+        --surface: #13151b;
+        --surface-muted: #1a1d26;
+        --border: #272b36;
+        --text: #f3f4f6;
+        --text-muted: #a1a7b3;
+        --accent: #fb923c;
+        --accent-soft: rgba(249, 115, 22, 0.14);
+        --accent-border: rgba(249, 115, 22, 0.36);
+        --code-bg: #1c202a;
+        --shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.25);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: color-mix(in srgb, var(--surface) 92%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 0.85rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+    .brand:hover { text-decoration: none; }
+    .brand svg { width: 28px; height: 28px; display: block; flex-shrink: 0; }
+    .nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem;
+    }
+    .nav a {
+      padding: 0.35rem 0.7rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+    .nav a:hover {
+      background: var(--surface-muted);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .nav a[aria-current="page"] {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+    .container {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 3.5rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2rem;
+      box-shadow: var(--shadow);
+    }
+    @media (max-width: 600px) {
+      .card { padding: 1.35rem 1.15rem; border-radius: 12px; }
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.25rem 0.7rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 600;
+      margin-bottom: 0.9rem;
+    }
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: clamp(1.75rem, 4vw, 2.35rem);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .meta {
+      color: var(--text-muted);
+      font-size: 0.92rem;
+      margin: 0 0 1.5rem;
+    }
+    .callout {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-radius: 12px;
+      padding: 1rem 1.15rem;
+      margin: 1.25rem 0 1.75rem;
+      font-size: 0.95rem;
+    }
+    .callout strong { color: var(--text); }
+    h2 {
+      margin: 2rem 0 0.65rem;
+      padding-top: 1.25rem;
+      border-top: 1px solid var(--border);
+      font-size: 1.28rem;
+      letter-spacing: -0.01em;
+    }
+    h3 {
+      margin: 1.25rem 0 0.4rem;
+      font-size: 1.03rem;
+    }
+    p, li { font-size: 0.97rem; color: var(--text); }
+    ul, ol { padding-left: 1.3rem; }
+    li { margin-bottom: 0.4rem; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.86em;
+      background: var(--code-bg);
+      padding: 0.14rem 0.38rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      word-break: break-word;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      margin: 1rem 0 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 520px;
+      font-size: 0.92rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.7rem 0.85rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    th {
+      background: var(--surface-muted);
+      font-weight: 600;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+    footer {
+      margin-top: 2.25rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.86rem;
+    }
+    footer .links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.5rem 1rem;
+      margin-top: 0.45rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+          <rect width="256" height="256" rx="48" fill="#121212"/>
+          <rect x="10" y="10" width="236" height="236" rx="40" fill="#1A1A1A" stroke="#333333" stroke-width="4"/>
+          <rect x="34" y="34" width="188" height="188" rx="28" fill="#F97316" fill-opacity="0.1" stroke="#F97316" stroke-opacity="0.45" stroke-width="3"/>
+          <path d="M68 94L104 128L68 162" stroke="#F97316" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M126 164H188" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round"/>
+          <circle cx="176" cy="94" r="12" fill="#F97316"/>
+        </svg>
+        <span>InkMD</span>
+      </a>
+      <nav class="nav" aria-label="Legal navigation">
+        <a href="/">Home</a>
+        <a href="/privacy" aria-current="page">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/dmca">DMCA</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <article class="card">
+      <div class="eyebrow">Crystal Studio Labs • Legal</div>
+      <h1>Privacy Policy</h1>
+      <p class="meta">
+        <strong>Effective Date:</strong> 2027-01-02 &nbsp;•&nbsp;
+        <strong>Publisher:</strong> Crystal Studio Labs &nbsp;•&nbsp;
+        <strong>Contact:</strong> <a href="mailto:connect.crystalstudio@gmail.com">connect.crystalstudio@gmail.com</a>
+      </p>
+
+      <div class="callout">
+        <strong>The Short Version:</strong> InkMD is <strong>local-first</strong>. Your notes stay on your own device unless you choose to sync them with your personal Google Drive (<code>drive.file</code> scope only). There is <strong>no central note database</strong>, <strong>no advertising</strong>, <strong>no analytics or telemetry</strong>, and <strong>no sale of user data</strong>.
+        <br /><small style="color: var(--text-muted);">Note: This policy is a standard transparency template for InkMD and does not constitute formal legal advice.</small>
+      </div>
+
+      <h2>1. Where Your Data Is Stored</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Platform</th>
+              <th>Local Storage</th>
+              <th>Optional Cloud Sync</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Web / PWA</strong><br /><small>ink-md.vercel.app</small></td>
+              <td>Browser <strong>IndexedDB</strong> and optional local files via the File System Access API.</td>
+              <td>Direct client-to-Google Drive API v3 (<code>drive.file</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>Desktop</strong><br /><small>Linux / Windows / macOS</small></td>
+              <td>Local <code>.md</code> files and <code>vault_index.json</code> inside your chosen/app vault folder.</td>
+              <td>Direct client-to-Google Drive API v3 (<code>drive.file</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>Android</strong><br /><small>play &amp; direct flavors</small></td>
+              <td>App-private local vault and user-selected files via Storage Access Framework (SAF).</td>
+              <td>Direct client-to-Google Drive API v3 (<code>drive.file</code>).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>On Android, InkMD sets <code>android:allowBackup="false"</code> and <code>android:usesCleartextTraffic="false"</code> so local vaults are not silently backed up to unconfigured cloud targets or transmitted over unencrypted HTTP.</p>
+
+      <h2>2. Google Drive Sync &amp; OAuth Scope (<code>drive.file</code>)</h2>
+      <p>Google Drive sync is entirely optional. When you connect your Google account, InkMD requests only the narrow, non-sensitive OAuth scope:</p>
+      <ul>
+        <li><strong><code>https://www.googleapis.com/auth/drive.file</code></strong> — Access is strictly limited to files and folders created or explicitly opened by InkMD (specifically your <code>InkMD/</code> workspace folder). InkMD cannot view, list, read, or modify any other files in your Google Drive.</li>
+      </ul>
+      <h3>Authentication by Platform</h3>
+      <ul>
+        <li><strong>Web:</strong> Uses Google Identity Services (GIS) in your browser; access tokens remain in session memory and communicate directly with Google over HTTPS.</li>
+        <li><strong>Desktop:</strong> Uses OAuth 2.0 PKCE (<code>S256</code>) with a temporary loopback callback (<code>http://127.0.0.1:&lt;port&gt;/callback</code>). Refresh tokens are stored locally on your machine until you disconnect.</li>
+        <li><strong>Android:</strong> Uses native <code>google_sign_in</code> with silent session restore on your device.</li>
+      </ul>
+      <p>InkMD's use and transfer of information received from Google APIs adheres to the <strong>Google API Services User Data Policy</strong>, including the <strong>Limited Use</strong> requirements. Crystal Studio Labs never receives your Google password, tokens, or synced notes.</p>
+
+      <h2>3. App Updates &amp; Network Requests</h2>
+      <p>Desktop builds and the Android <code>direct</code> (GitHub APK) flavor check for signed updates in the background over HTTPS only:</p>
+      <ul>
+        <li>Primary manifest: <code>https://ink-md.vercel.app/updates/latest.json</code></li>
+        <li>Fallback manifest &amp; downloads: <code>https://github.com/Crystal-Studio-Labs/InkMD/releases/latest/download/update.json</code> and GitHub Releases CDN.</li>
+      </ul>
+      <p>These checks verify byte size, SHA-256 digest, and Ed25519 signature before staging updates. They use standard HTTP requests (such as <code>If-None-Match</code> ETag headers) and never transmit notes, filenames, account details, or tracking IDs. Hosting/CDN providers (Vercel, GitHub) may temporarily process standard IP/User-Agent server logs under their own privacy policies.</p>
+      <p><strong>Android <code>play</code> flavor (Google Play &amp; Samsung Galaxy Store):</strong> Contains <strong>no self-updater code</strong> and <strong>no <code>REQUEST_INSTALL_PACKAGES</code> permission</strong>. Updates are handled solely by the app store.</p>
+
+      <h2>4. Runtime Permissions</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Permission</th>
+              <th>Platform</th>
+              <th>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>INTERNET</code></td>
+              <td>Android / All</td>
+              <td>Optional Google Drive sync and (on Desktop / <code>direct</code> Android) signed update manifest checks.</td>
+            </tr>
+            <tr>
+              <td><code>READ_EXTERNAL_STORAGE</code> / <code>WRITE_EXTERNAL_STORAGE</code></td>
+              <td>Android ≤ 12<br /><small>(<code>maxSdkVersion="32"</code>)</small></td>
+              <td>Opening and saving Markdown files selected by you on older Android versions.</td>
+            </tr>
+            <tr>
+              <td><strong>Storage Access Framework (SAF)</strong></td>
+              <td>Android 13+</td>
+              <td>Opening and writing back individual <code>.md</code> / text files without broad storage permissions.</td>
+            </tr>
+            <tr>
+              <td><code>POST_NOTIFICATIONS</code></td>
+              <td>Android 13+ (optional)</td>
+              <td>User-initiated alerts for Drive sync or update status. Decline or disable anytime in Settings.</td>
+            </tr>
+            <tr>
+              <td><strong>WorkManager Sync &amp; Battery Optimization</strong></td>
+              <td>Android (optional)</td>
+              <td>Optional background Drive sync scheduling when enabled by you; battery optimization changes are strictly user-controlled.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>InkMD never requests camera, microphone, contacts, location, SMS, phone state, or <code>MANAGE_EXTERNAL_STORAGE</code> permissions.</p>
+
+      <h2 id="deletion">5. Data Deletion &amp; Disconnecting Your Account</h2>
+      <ol>
+        <li><strong>Delete Local Data:</strong> Delete notes in InkMD; on Web, clear site data for <code>ink-md.vercel.app</code>; on Android, clear app storage or uninstall; on Desktop, remove the local InkMD vault/config directory.</li>
+        <li><strong>Disconnect Google Drive:</strong> Open <strong>Settings → Storage &amp; Sync</strong> inside InkMD and disconnect your account to wipe local sync tokens.</li>
+        <li><strong>Revoke Google Access:</strong> Visit <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>, select <strong>InkMD</strong>, and click <strong>Remove access</strong>.</li>
+        <li><strong>Remove Cloud Files:</strong> Delete the <code>InkMD/</code> folder in your personal Google Drive (and empty Trash if desired).</li>
+      </ol>
+      <p>If you email us directly, we keep your message only to respond to your inquiry and will delete it upon request unless legally required to keep it.</p>
+
+      <h2>6. Children's Privacy &amp; Policy Changes</h2>
+      <p>InkMD does not knowingly collect personal information from children under 13 and maintains no central user accounts. When this policy changes, we will update the <strong>Effective Date</strong> above and publish the revised version at <a href="https://ink-md.vercel.app/privacy">ink-md.vercel.app/privacy</a>.</p>
+
+      <h2>7. Contact</h2>
+      <p>
+        <strong>Crystal Studio Labs</strong><br />
+        Email: <a href="mailto:connect.crystalstudio@gmail.com">connect.crystalstudio@gmail.com</a><br />
+        GitHub: <a href="https://github.com/Crystal-Studio-Labs/InkMD" target="_blank" rel="noopener noreferrer">github.com/Crystal-Studio-Labs/InkMD</a>
+      </p>
+    </article>
+
+    <footer>
+      <div>© 2026–2027 Crystal Studio Labs • InkMD</div>
+      <div class="links">
+        <a href="/">Web App</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/terms">Terms of Service</a>
+        <a href="/dmca">DMCA &amp; Copyright</a>
+        <a href="https://github.com/Crystal-Studio-Labs/InkMD/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>
