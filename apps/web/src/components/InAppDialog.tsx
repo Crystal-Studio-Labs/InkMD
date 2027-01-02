@@ -201,3 +201,100 @@ export const PromptDialog: React.FC<PromptDialogProps> = ({
     </div>
   );
 };
+
+interface AlertDialogProps {
+  isOpen: boolean;
+  title: string;
+  message: string;
+  primaryLabel?: string;
+  cancelLabel?: string;
+  secondaryLabel?: string;
+  onPrimary: () => void;
+  onCancel: () => void;
+  onSecondary?: () => void;
+}
+
+export const AlertDialog: React.FC<AlertDialogProps> = ({
+  isOpen,
+  title,
+  message,
+  primaryLabel = 'OK',
+  cancelLabel = 'Cancel',
+  secondaryLabel,
+  onPrimary,
+  onCancel,
+  onSecondary,
+}) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onCancel]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="no-print fixed inset-0 z-[75] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4"
+      onClick={onCancel}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-label={title}
+        className="w-full max-w-sm rounded-xl border border-[var(--border-color)] bg-[var(--bg-panel)] shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-color)] bg-[var(--bg-body)]">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--heading-color)]">
+            <AlertTriangle size={15} className="text-amber-500" />
+            <span>{title}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+            aria-label="Close dialog"
+          >
+            <X size={14} />
+          </button>
+        </div>
+        <div className="p-4 space-y-4 text-xs text-[var(--text-secondary)]">
+          <p className="leading-relaxed">{message}</p>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-3 py-1.5 rounded-md border border-[var(--border-color)] bg-[var(--bg-body)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium transition-colors"
+            >
+              {cancelLabel}
+            </button>
+            {secondaryLabel && onSecondary && (
+              <button
+                type="button"
+                onClick={onSecondary}
+                className="px-3 py-1.5 rounded-md border border-[var(--accent)]/45 bg-[var(--selection)] hover:bg-[var(--bg-hover)] text-[var(--accent)] font-medium transition-colors"
+              >
+                {secondaryLabel}
+              </button>
+            )}
+            <button
+              type="button"
+              autoFocus
+              onClick={onPrimary}
+              className="px-3.5 py-1.5 rounded-md bg-[var(--accent)] hover:bg-[var(--accent-hover)] font-semibold text-white transition-colors"
+            >
+              {primaryLabel}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
