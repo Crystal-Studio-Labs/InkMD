@@ -1,17 +1,24 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  checkRemoteNameExists,
   clearDriveToken,
+  computeMd5Hex,
   formatConflictTimestamp,
   getPendingDriveSync,
   getStoredDriveAccount,
   listRemoteFiles,
   mergeSyncResults,
+  mergeSyncResultsDetailed,
   reconcileDocuments,
+  renameRemoteFile,
+  runTwoWaySync,
   saveDriveAccountMeta,
   setPendingDriveSync,
   type DriveFileMeta,
+  type SyncableInkDocument,
 } from '../src/features/sync/googleDriveSync';
+import { selectDriveSyncNotification } from '../src/core/notifications';
 import { computeContentHash, type InkDocument } from '../src/features/vault/localStore';
 
 function makeDoc(overrides: Partial<InkDocument> = {}): InkDocument {
@@ -153,5 +160,254 @@ describe('Google Drive sync edge cases', () => {
     expect(getPendingDriveSync()).toBe(true);
     setPendingDriveSync(false);
     expect(getPendingDriveSync()).toBe(false);
+  });
+
+  it('computes RFC 1321 MD5 hex matching Google Drive md5Checksum vectors', () => {
+    expect(computeMd5Hex('')).toBe('d41d8cd98f00b204e9800998ecf8427e');
+    expect(computeMd5Hex('abc')).toBe('900150983cd24fb0d6963f7d28e17f72');
+  });
+
+  it('preserves prior syncedHash/lastSyncedAt and flags pendingDriveSync when edited mid-sync', () => {
+    const oldHash = computeContentHash('v0');
+    const snap: SyncableInkDocument[] = [
+      makeDoc({
+        id: 'a',
+        content: 'v1',
+        lastSyncedAt: '2026-12-01T09:00:00.000Z',
+        syncedHash: oldHash,
+      }),
+      makeDoc({
+        id: 'untouched',
+        title: 'clean',
+        content: 'stay-here',
+      }),
+    ];
+    const current: SyncableInkDocument[] = [
+      makeDoc({
+        id: 'a',
+        content: 'v2-typed-mid-sync',
+        lastSyncedAt: '2026-12-01T09:00:00.000Z',
+        syncedHash: oldHash,
+      }),
+      makeDoc({
+        id: 'untouched',
+        title: 'clean',
+        content: 'stay-here',
+      }),
+    ];
+    const synced: SyncableInkDocument[] = [
+      makeDoc({
+        id: 'a',
+        content: 'v1',
+        driveFileId: 'drive-a',
+        lastSyncedAt: '2027-01-02T00:00:00.000Z',
+        syncedHash: computeContentHash('v1'),
+      }),
+      makeDoc({
+        id: 'pulled-doc',
+        title: 'remote',
+        content: 'from-phone',
+      }),
+    ];
+
+    const detailed = mergeSyncResultsDetailed(current, snap, synced, {
+      pulledDocIds: new Set(['a', 'pulled-doc']),
+    });
+    const a = detailed.mergedDocs.find((d) => d.id === 'a');
+    expect(a?.content).toBe('v2-typed-mid-sync');
+    expect(a?.driveFileId).toBe('drive-a');
+    expect(a?.pendingDriveSync).toBe(true);
+    expect(a?.lastSyncedAt).toBe('2026-12-01T09:00:00.000Z');
+    expect(a?.syncedHash).toBe(oldHash);
+    expect(detailed.hasMidSyncEdits).toBe(true);
+    expect(detailed.safeToApplyActiveIds.has('a')).toBe(false);
+    expect(detailed.safeToApplyActiveIds.has('pulled-doc')).toBe(true);
+    // Untouched doc skipped by push-only must NOT be dropped
+    expect(detailed.mergedDocs.some((d) => d.id === 'untouched')).toBe(true);
+  });
+
+  it('guards upload-new race: dedups identical MD5 and saves conflict copy on divergent content', async () => {
+    const identical = '# Created simultaneously';
+    const localSame = makeDoc({ id: 'same-1', title: 'shared', content: identical });
+    const fetchDedup = vi
+      .fn()
+      // findInkMdFolderId
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ files: [{ id: 'folder-1', name: 'InkMD' }] }),
+      })
+      // listRemoteFiles (initially empty -> triggers upload-new)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ files: [] }),
+      })
+      // upload-new race guard findRemoteFileByName finds existing file with matching MD5
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          files: [
+            {
+              id: 'drive-race-same',
+              name: 'shared.md',
+              modifiedTime: '2027-01-02T01:00:00.000Z',
+              md5Checksum: computeMd5Hex(identical),
+            },
+          ],
+        }),
+      });
+    globalThis.fetch = fetchDedup as unknown as typeof fetch;
+
+    const dedupResult = await runTwoWaySync('tok', [localSame], { mode: 'push-only' });
+    expect(dedupResult.pushed).toBe(0);
+    expect(dedupResult.conflicts).toBe(0);
+    expect(dedupResult.updatedDocs[0]?.driveFileId).toBe('drive-race-same');
+    expect(fetchDedup).toHaveBeenCalledTimes(3);
+
+    // Now divergent simultaneous upload-new -> downloads remote as conflict copy & keeps local intact
+    const localDiv = makeDoc({ id: 'div-1', title: 'shared', content: '# Desktop text' });
+    const fetchConflict = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ files: [{ id: 'folder-1', name: 'InkMD' }] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ files: [] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          files: [
+            {
+              id: 'drive-race-div',
+              name: 'shared.md',
+              modifiedTime: '2027-01-02T02:00:00.000Z',
+              md5Checksum: computeMd5Hex('# Phone text'),
+            },
+          ],
+        }),
+      })
+      // downloadFileContent for conflict copy
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        arrayBuffer: async () => new TextEncoder().encode('# Phone text').buffer,
+      })
+      // uploadFile (PATCH existing id with local content)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 'drive-race-div',
+          name: 'shared.md',
+          modifiedTime: '2027-01-02T02:00:05.000Z',
+        }),
+      });
+    globalThis.fetch = fetchConflict as unknown as typeof fetch;
+
+    const conflictResult = await runTwoWaySync('tok', [localDiv], { mode: 'push-only' });
+    expect(conflictResult.conflicts).toBe(1);
+    expect(conflictResult.conflictCopyIds).toHaveLength(1);
+    const conflictDoc = conflictResult.updatedDocs.find(
+      (d) => d.id === conflictResult.conflictCopyIds[0]
+    );
+    expect(conflictDoc?.content).toBe('# Phone text');
+    expect(conflictDoc?.title).toContain('(conflict ');
+    const keptLocal = conflictResult.updatedDocs.find((d) => d.id === 'div-1');
+    expect(keptLocal?.content).toBe('# Desktop text');
+  });
+
+  it('checks remote name existence and renames linked Drive files', async () => {
+    const fetchMock = vi
+      .fn()
+      // checkRemoteNameExists -> findInkMdFolderId
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ files: [{ id: 'folder-1', name: 'InkMD' }] }),
+      })
+      // findRemoteFileByName
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          files: [
+            { id: 'other-id', name: 'Roadmap.md', modifiedTime: '2027-01-02T00:00:00Z' },
+          ],
+        }),
+      })
+      // checkRemoteNameExists excluding matching id -> null
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ files: [{ id: 'folder-1', name: 'InkMD' }] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          files: [
+            { id: 'self-id', name: 'Roadmap.md', modifiedTime: '2027-01-02T00:00:00Z' },
+          ],
+        }),
+      })
+      // renameRemoteFile PATCH
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 'self-id', name: 'New Roadmap.md' }),
+      });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    expect(await checkRemoteNameExists('tok', 'roadmap')).toBe('Roadmap.md');
+    expect(await checkRemoteNameExists('tok', 'roadmap', 'self-id')).toBeNull();
+    expect(await renameRemoteFile('tok', 'self-id', 'New Roadmap')).toBe(true);
+    const patchCall = fetchMock.mock.calls[4];
+    expect(patchCall?.[1]?.method).toBe('PATCH');
+    expect(JSON.parse(String(patchCall?.[1]?.body))).toEqual({ name: 'New Roadmap.md' });
+  });
+
+  it('enforces quiet/smart Drive sync notification tiers', () => {
+    // Routine background push -> zero toast
+    expect(
+      selectDriveSyncNotification({
+        interactive: false,
+        conflicts: 0,
+        pulled: 0,
+        summary: 'Synced: 1 pushed, 0 pulled',
+      })
+    ).toBeNull();
+
+    // Pulled notes from another device -> single compact 3s toast
+    const pulled = selectDriveSyncNotification({
+      interactive: false,
+      pulled: 3,
+    });
+    expect(pulled?.title).toBe('Synced 3 notes from Drive');
+    expect(pulled?.durationMs).toBe(3000);
+
+    // Conflict copy saved -> warning toast with Open Copy action
+    const conflict = selectDriveSyncNotification({
+      interactive: false,
+      conflicts: 1,
+    });
+    expect(conflict?.level).toBe('warning');
+    expect(conflict?.actionLabel).toBe('Open Copy');
+
+    // Auth expired -> error toast with Reconnect action
+    const expired = selectDriveSyncNotification({
+      interactive: false,
+      authExpired: true,
+    });
+    expect(expired?.level).toBe('error');
+    expect(expired?.actionLabel).toBe('Reconnect');
   });
 });
