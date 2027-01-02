@@ -31,6 +31,8 @@ Built by **[Crystal Studio Labs](https://github.com/Crystal-Studio-Labs)** with 
 [![CI](https://img.shields.io/github/actions/workflow/status/Crystal-Studio-Labs/InkMD/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/Crystal-Studio-Labs/InkMD/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Crystal-Studio-Labs/InkMD?style=for-the-badge&color=success&logo=github)](https://github.com/Crystal-Studio-Labs/InkMD/releases/latest)
 [![License](https://img.shields.io/badge/License-PolyForm%20NonCommercial%201.0-f97316?style=for-the-badge)](LICENSE)
+<!-- Static DMCA.com badge placeholder slot — replace REPLACE_WITH_YOUR_DMCA_ID; zero external JS helper scripts -->
+[![DMCA Protected](https://img.shields.io/badge/DMCA-Protected-16a34a?style=for-the-badge)](https://www.dmca.com/Protection/Status.aspx?ID=REPLACE_WITH_YOUR_DMCA_ID)
 [![Stars](https://img.shields.io/github/stars/Crystal-Studio-Labs/InkMD?style=for-the-badge&color=FFD700&logo=star)](https://github.com/Crystal-Studio-Labs/InkMD/stargazers)
 [![Forks](https://img.shields.io/github/forks/Crystal-Studio-Labs/InkMD?style=for-the-badge&color=E91E63&logo=git)](https://github.com/Crystal-Studio-Labs/InkMD/network/members)
 [![Last Commit](https://img.shields.io/github/last-commit/Crystal-Studio-Labs/InkMD?style=for-the-badge&color=orange&logo=git)](https://github.com/Crystal-Studio-Labs/InkMD/commits/main)
@@ -318,9 +320,18 @@ InkMD/
   <p><strong>© 2026 <a href="https://github.com/Crystal-Studio-Labs">Crystal Studio Labs</a></strong></p>
   <p>
     <a href="LICENSE">PolyForm Noncommercial License 1.0.0</a> •
+    <a href="PRIVACY.md">Privacy</a> •
+    <a href="TERMS.md">Terms</a> •
+    <a href="DMCA.md">DMCA</a> •
     <a href="CONTRIBUTING.md">Contributing</a> •
     <a href="SECURITY.md">Security Policy</a> •
     <a href="https://github.com/Crystal-Studio-Labs/InkMD/releases">Releases</a> •
     <a href="https://ink-md.vercel.app/">Live Web App</a>
+  </p>
+  <p>
+    <!-- Static DMCA.com badge placeholder slot — replace REPLACE_WITH_YOUR_DMCA_ID; no external helper script -->
+    <a href="https://www.dmca.com/Protection/Status.aspx?ID=REPLACE_WITH_YOUR_DMCA_ID" title="DMCA.com Protection Status">
+      <img src="https://img.shields.io/badge/DMCA-Protected-16a34a?style=flat-square" alt="DMCA Protected" />
+    </a>
   </p>
 </div>
