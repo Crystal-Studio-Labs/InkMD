@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'drive_sync_queue.dart';
 import 'google_drive_sync.dart';
 
@@ -62,6 +63,16 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
   static const _errorRed = Color(0xFFDC2626);
   static const _okGreen = Color(0xFF10B981);
   static const _pendingAmber = Color(0xFFF59E0B);
+  static const _privacyUrl = 'https://ink-md.vercel.app/privacy';
+  static const _termsUrl = 'https://ink-md.vercel.app/terms';
+
+  Future<void> _openLegalUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+  }
 
   bool _busy = false;
   bool _isError = false;
@@ -361,14 +372,14 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Instant Auto-Sync',
+                              'Auto-Sync on Save',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                             Text(
-                              'Syncs changes ~2s after saving',
+                              'Pushes edited notes ~2.5s after saving',
                               style: TextStyle(fontSize: 10),
                             ),
                           ],
@@ -449,6 +460,52 @@ class _DriveConnectDialogState extends State<DriveConnectDialog> {
                   ),
                 ),
               ],
+              const SizedBox(height: 12),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 2,
+                children: [
+                  Text(
+                    'Legal & Privacy:',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).textTheme.bodySmall?.color,
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => _openLegalUrl(_privacyUrl),
+                    child: Text(
+                      'Privacy Policy',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: accent,
+                        decoration: TextDecoration.underline,
+                        decorationColor: accent,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '•',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Theme.of(context).textTheme.bodySmall?.color,
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => _openLegalUrl(_termsUrl),
+                    child: Text(
+                      'Terms',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: accent,
+                        decoration: TextDecoration.underline,
+                        decorationColor: accent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
